@@ -125,7 +125,7 @@ public final class DemoClient {
         if (SCENARIO == null || !FILM_ON || phase != Phase.RUNNING) {
             return;
         }
-        drawOverlay(event.getGuiGraphics(), 1010);
+        drawOverlay(event.getGuiGraphics(), "computer".equals(SCENARIO) ? 690 : 1010);
     }
 
     private static void drawOverlay(net.minecraft.client.gui.GuiGraphics g, int captionY) {
@@ -137,8 +137,9 @@ public final class DemoClient {
         g.pose().scale(scale, scale, 1);
         if (!caption.isEmpty()) {
             int tw = Ui.textWidth(caption, 40);
-            Ui.rrect(g, 960 - tw / 2 - 30, captionY, tw + 60, 60, 14, 0xE6000000);
-            Ui.text(g, caption, 960 - tw / 2, captionY + 8, 40, 0xFFFFFFFF);
+            int cx = "computer".equals(SCENARIO) && captionY < 900 ? 570 : 960; // l'ordinateur : zone vide de la liste, pas sur les reperes
+            Ui.rrect(g, cx - tw / 2 - 30, captionY, tw + 60, 60, 14, 0xE6000000);
+            Ui.text(g, caption, cx - tw / 2, captionY + 8, 40, 0xFFFFFFFF);
         }
         // curseur
         int cx = (int) curX, cy = (int) curY;

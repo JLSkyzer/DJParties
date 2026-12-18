@@ -1,5 +1,64 @@
 # DJParties
 
-Mod Forge 1.20.1 (47.4.x) : cle USB, ordinateur (telechargement et gestion des sons) et platine de DJ a deux pistes.
+Mod Forge 1.20.1 (47.4.x) : clé USB, ordinateur (téléchargement et gestion des sons) et platine de DJ à deux pistes.
+Usage privé (serveur d'amis) : le téléchargement depuis YouTube et consorts n'est pas conforme à leurs conditions d'utilisation.
 
-Build : `ssh minipc`, puis dans `C:\srv\projet\DJParties` : `.\gradlew.bat build`.
+## Ce que fait le mod
+
+| Objet | Rôle |
+|---|---|
+| **Clé USB** | Reçoit un identifiant unique au premier usage. Son contenu (30 sons, 5 min chacun) vit **côté serveur**, dans `<monde>/djparties/usb/<id>/`. |
+| **Ordinateur** | Clic droit avec la clé pour l'insérer, clic droit pour ouvrir. Ajout par lien (yt-dlp + ffmpeg, **sans clé API**), renommer, supprimer, réordonner, forme d'onde, **4 repères par son** sauvegardés pour le joueur dans `<monde>/djparties/cues/<uuid>/`. |
+| **Platine** | Deux demi-blocs. Même principe d'insertion. Interface 1920 x 1080 : deux plateaux (scratch à la souris), tempo ±16 %, 4 repères, boucles 1/2/4/8 temps, SYNC, table de mixage (graves/médiums/aigus, filtre, écho, réverbération, flanger, faders, crossfader), AUTO-MIX, bibliothèque de la clé (glisser-déposer), portée du son réglable (4 à 64 blocs). |
+
+## Architecture audio
+
+Le réseau n'envoie que des **réglages** (≈ 25 messages/s au plus) et, une fois, le fichier de chaque piste (morceaux de 30 Ko).
+Chaque client **mixe lui-même** (décodage Ogg, tempo, EQ, filtre, effets, crossfader) dans un fil dédié et l'envoie à OpenAL.
+Le volume dépend de la distance du joueur à la platine et de la portée choisie par le DJ. Un seul DJ à la fois par platine.
+
+```
+DJ ──MixUpdate──► serveur (valide : pistes de la clé, bornes, cadence) ──MixSync──► joueurs à portée
+                       │                                                  (1/s + à chaque changement)
+                       └── AudioChunk (30 Ko) ──► cache du client ──► MixerCore ──► OpenAL
+```
+
+## Outils externes (serveur)
+
+* **yt-dlp** : trouvé dans `<jeu>/djparties/tools/` ou le PATH, sinon téléchargé automatiquement depuis les versions officielles de GitHub ; mis à jour s'il a plus de 7 jours ou après un échec.
+* **ffmpeg** : dans `<jeu>/djparties/tools/` ou le PATH. **Pas de téléchargement automatique** : à installer sur le serveur.
+* Adresses acceptées : https uniquement, sites de la liste `UrlPolicy.ALLOWED_DOMAINS` (YouTube, SoundCloud, Bandcamp, Vimeo, Dailymotion, Twitch, Mixcloud, archive.org).
+
+## Construire et tester
+
+Sur le mini PC (par le lanceur à verrou, voir la skill `lancer-minecraft`) :
+
+```
+.\gradlew.bat build                       # compile + tests unitaires (DSP, stockage, paquets, analyse, adresses)
+.\gradlew.bat runGameTestServer           # 8 GameTests (blocs, platine à deux moitiés, état serveur de la platine)
+set DJ_E2E=1 && .\gradlew.bat test        # + essais réels yt-dlp / ffmpeg (réseau)
+```
+
+### Essais et films automatiques (client qui se pilote seul)
+
+```
+.\gradlew.bat runClient -Pdemo=computer [-Pfilm]   # bibliothèque, repères, renommer, ordre, suppression, ajout YouTube réel
+.\gradlew.bat runClient -Pdemo=dj       [-Pfilm]   # platine : charge, lecture, SYNC, EQ, filtre, écho, boucle, repère, scratch, auto-mix
+.\gradlew.bat runClient -Pdemo=world    [-Pfilm]   # un auditeur dans le monde : réseau, distance, portée, resynchronisation
+.\gradlew.bat runClient -Pdemo=turntable           # plans 3D des blocs
+```
+
+Le client joue de vrais gestes (souris à vitesse humaine, glisser, touches), **vérifie** ce que dit le jeu (état client et serveur) et échoue à la première
+vérification fausse. Avec `-Pfilm` il enregistre les images (`run/client/film`) et refait la bande son avec le même mixeur ;
+`tools/assembler-film.ps1 -Nom <nom>` produit le MP4. Les morceaux de démonstration se fabriquent avec `tools/gen_demo_tracks.py`
+(musique de synthèse). Ce code est dans le source set `devcontent` : il n'est **pas** dans le jar livré.
+
+Modèles et textures : `tools/gen_turntable.py`, `tools/gen_computer.py` (Python + Pillow) regénèrent modèles JSON et PNG.
+
+## Limites connues
+
+* Pas de configuration serveur (limites fixes dans `Limits` : 30 sons/clé, 5 min, 16 Mo, 64 blocs).
+* Pas de synchronisation de phase entre deux pistes : SYNC aligne le tempo (BPM), pas les temps.
+* Le tempo détecté est une estimation (autocorrélation) ; sur de la musique non électronique il peut se tromper d'un octave.
+* Le scratch est une approximation (vitesse suivie à la main, lissée) ; le son d'un scratch rapide dépend du débit de messages.
+* Le mixage côté auditeurs n'a été essayé qu'avec un seul client (le client de démonstration) ; l'essai à deux joueurs reste à faire.
