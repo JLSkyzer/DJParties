@@ -37,6 +37,9 @@ minecraft {
             // Voir fr.killian.djparties.dev.DemoClient (devcontent, jamais livre).
             if (project.hasProperty('demo')) {
                 property 'djparties.demo', project.property('demo')
+                if (project.hasProperty('film')) {
+                    property 'djparties.film', 'true'
+                }
                 args '--width', '1920', '--height', '1080'
             }
         }

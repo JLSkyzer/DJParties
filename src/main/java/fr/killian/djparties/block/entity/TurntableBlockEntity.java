@@ -32,6 +32,7 @@ public class TurntableBlockEntity extends BlockEntity {
     private final MixState state = new MixState();
     private UUID dj;
     private int ticks;
+    private long lastApplyMs;
 
     public TurntableBlockEntity(BlockPos pos, BlockState blockState) {
         super(ModBlockEntities.TURNTABLE.get(), pos, blockState);
@@ -101,9 +102,21 @@ public class TurntableBlockEntity extends BlockEntity {
 
     /** Reglages recus du DJ : on garde ce qui est plausible et on remplace tout ce que le serveur connait mieux (duree, tempo des pistes). */
     public void applyFromDj(ServerPlayer player, MixState in) {
-        if (!player.getUUID().equals(dj) || !(level instanceof net.minecraft.server.level.ServerLevel) || state.usbId == null) {
-            return;
+        if (applyState(player.getUUID(), in)) {
+            broadcast(player);
         }
+    }
+
+    /** La partie sans reseau de {@link #applyFromDj} : faux si le message est ignore (pas le DJ, pas de cle, trop rapproche). */
+    public boolean applyState(UUID player, MixState in) {
+        if (!player.equals(dj) || state.usbId == null) {
+            return false;
+        }
+        long nowMs = System.currentTimeMillis();
+        if (nowMs - lastApplyMs < 40) {
+            return false; // 25 messages par seconde suffisent a un geste de souris ; le reste est ignore (client mal eleve)
+        }
+        lastApplyMs = nowMs;
         in.usbId = state.usbId;
         in.clamp();
         for (int i = 0; i < 2; i++) {
@@ -123,7 +136,7 @@ public class TurntableBlockEntity extends BlockEntity {
         }
         state.copyFrom(in);
         setChanged();
-        broadcast(player);
+        return true;
     }
 
     /** A l'ouverture de l'ecran : le DJ recupere l'etat en cours (pistes chargees, lecture). */

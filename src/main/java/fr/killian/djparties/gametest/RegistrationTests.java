@@ -107,4 +107,111 @@ public final class RegistrationTests {
         }
         helper.succeed();
     }
+
+    // ------------------------------------------------------------------ logique serveur de la platine
+
+    private static fr.killian.djparties.block.entity.TurntableBlockEntity placeTurntable(GameTestHelper helper, BlockPos rel) {
+        BlockPos abs = helper.absolutePos(rel);
+        var state = ModBlocks.TURNTABLE.get().defaultBlockState().setValue(HorizontalDirectionalBlock.FACING, Direction.NORTH);
+        helper.getLevel().setBlock(abs, state, 3);
+        helper.getLevel().setBlock(abs.west(), state.setValue(TurntableBlock.PART, TurntableBlock.Part.EXT), 3);
+        return (fr.killian.djparties.block.entity.TurntableBlockEntity) helper.getLevel().getBlockEntity(abs);
+    }
+
+    /** Une cle avec deux vrais fichiers dans le stockage du monde de test. */
+    private static ItemStack usbWithTracks(String[] ids) throws Exception {
+        ItemStack usb = new ItemStack(ModItems.USB_STICK.get());
+        var lib = fr.killian.djparties.storage.DJStorage.usb(UsbStickItem.getOrCreateId(usb));
+        for (int i = 0; i < ids.length; i++) {
+            String id = fr.killian.djparties.storage.UsbLibrary.newTrackId();
+            java.nio.file.Files.createDirectories(lib.stagingPath(id).getParent());
+            java.nio.file.Files.write(lib.stagingPath(id), new byte[]{'O', 'g', 'g', 'S'});
+            lib.commit(id, "Piste " + i, 90_000, 126.0, new byte[900]);
+            ids[i] = id;
+        }
+        return usb;
+    }
+
+    @GameTest(template = TEMPLATE)
+    public static void turntableAcceptsOnlyTheClaimingDjAndClampsEverything(GameTestHelper helper) throws Exception {
+        var turntable = placeTurntable(helper, new BlockPos(3, 2, 3));
+        String[] ids = new String[2];
+        turntable.insert(usbWithTracks(ids));
+        java.util.UUID dj = java.util.UUID.randomUUID();
+        java.util.UUID other = java.util.UUID.randomUUID();
+        if (!turntable.claim(dj) || turntable.claim(other)) {
+            helper.fail("un seul DJ a la fois");
+            return;
+        }
+        var wish = new fr.killian.djparties.dj.MixState();
+        wish.radius = 9999;
+        wish.crossfader = 5f;
+        wish.a.trackId = ids[0];
+        wish.a.durationMs = 999_999_999L;   // mensonge : le serveur connait la duree reelle (90 s)
+        wish.a.bpm = 9999;
+        wish.a.playing = true;
+        wish.a.positionMs = 5_000_000L;
+        wish.a.tempo = 9f;
+        wish.b.trackId = fr.killian.djparties.storage.UsbLibrary.newTrackId(); // piste qui n'existe pas sur la cle
+        wish.b.playing = true;
+        turntable.applyState(other, wish.copy());   // quelqu'un qui n'est pas le DJ : ignore
+        if (turntable.state().a.hasTrack()) {
+            helper.fail("un non-DJ a modifie la platine");
+            return;
+        }
+        turntable.applyState(dj, wish);
+        var s = turntable.state();
+        boolean ok = s.radius == fr.killian.djparties.dj.MixState.RADIUS_MAX && s.crossfader == 1f
+                && s.a.trackId.equals(ids[0]) && s.a.durationMs == 90_000 && s.a.bpm == 126.0
+                && s.a.positionMs == 90_000 && s.a.tempo == fr.killian.djparties.dj.DeckState.TEMPO_MAX
+                && !s.b.hasTrack() && !s.b.playing;
+        if (!ok) {
+            helper.fail("etat mal borne : radius=" + s.radius + " xf=" + s.crossfader + " a=" + s.a.durationMs + "/" + s.a.bpm + "/" + s.a.positionMs
+                    + "/" + s.a.tempo + " b=" + s.b.trackId);
+            return;
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = TEMPLATE)
+    public static void turntableAdvancesPlayingTracksAndStopsAtTheEnd(GameTestHelper helper) throws Exception {
+        var turntable = placeTurntable(helper, new BlockPos(3, 2, 3));
+        String[] ids = new String[1];
+        turntable.insert(usbWithTracks(ids));
+        java.util.UUID dj = java.util.UUID.randomUUID();
+        turntable.claim(dj);
+        var wish = new fr.killian.djparties.dj.MixState();
+        wish.a.trackId = ids[0];
+        wish.a.playing = true;
+        wish.a.positionMs = 89_000;
+        wish.a.tempo = 1f;
+        turntable.applyState(dj, wish);
+        helper.runAfterDelay(40, () -> {      // 2 s : la piste (90 s) est finie
+            var a = turntable.state().a;
+            if (a.playing || a.positionMs != 90_000) {
+                helper.fail("la lecture aurait du s'arreter a la fin : playing=" + a.playing + " pos=" + a.positionMs);
+            } else {
+                helper.succeed();
+            }
+        });
+    }
+
+    @GameTest(template = TEMPLATE)
+    public static void ejectingTheUsbClearsTheDecksAndReleasesTheDj(GameTestHelper helper) throws Exception {
+        var turntable = placeTurntable(helper, new BlockPos(3, 2, 3));
+        String[] ids = new String[1];
+        turntable.insert(usbWithTracks(ids));
+        java.util.UUID dj = java.util.UUID.randomUUID();
+        turntable.claim(dj);
+        var wish = new fr.killian.djparties.dj.MixState();
+        wish.a.trackId = ids[0];
+        wish.a.playing = true;
+        turntable.applyState(dj, wish);
+        ItemStack usb = turntable.eject();
+        if (usb.isEmpty() || turntable.hasUsb() || turntable.state().a.hasTrack() || turntable.state().a.playing || turntable.dj() != null) {
+            helper.fail("ejection incomplete");
+            return;
+        }
+        helper.succeed();
+    }
 }

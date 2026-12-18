@@ -73,6 +73,10 @@ public final class MixSession {
         return framesRendered;
     }
 
+    public float listenerGain() {
+        return listenerGain;
+    }
+
     public void setListenerGain(float g) {
         listenerGain = g;
     }

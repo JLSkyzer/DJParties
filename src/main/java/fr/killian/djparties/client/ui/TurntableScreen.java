@@ -226,6 +226,10 @@ public class TurntableScreen extends AbstractContainerScreen<TurntableMenu> {
     @Override
     public void render(GuiGraphics g, int smx, int smy, float partialTick) {
         layout.update(width, height);
+        if (System.currentTimeMillis() < movedUntil) {
+            smx = (int) movedX;
+            smy = (int) movedY;
+        }
         mx = layout.toVirtualX(smx);
         my = layout.toVirtualY(smy);
         step();
@@ -523,11 +527,11 @@ public class TurntableScreen extends AbstractContainerScreen<TurntableMenu> {
                 touch();
             }, 0xFFF472B6);
             // fader de voie + vu-metre
-            vFader(g, "gain" + i, xs + 150, DECK_Y + 440, 150, d.gain, color, false, v -> {
+            vFader(g, "gain" + i, xs + 150, DECK_Y + 440, 100, d.gain, color, false, v -> {
                 d.gain = v;
                 touch();
             }, 0.8f);
-            drawVu(g, xs + 205, DECK_Y + 440, 18, 150, vu[i]);
+            drawVu(g, xs + 205, DECK_Y + 440, 18, 100, vu[i]);
         }
         // crossfader
         Ui.text(g, "A", MIX_X + 40, DECK_Y + 620, 30, DECK_COLOR[0]);
@@ -882,12 +886,24 @@ public class TurntableScreen extends AbstractContainerScreen<TurntableMenu> {
 
     // ------------------------------------------------------------------ entrees
 
+    private double movedX, movedY;
+    private long movedUntil;
+
+    @Override
+    public void mouseMoved(double sx, double sy) {
+        movedX = sx;
+        movedY = sy;
+        movedUntil = System.currentTimeMillis() + 250;
+    }
+
     @Override
     public boolean mouseClicked(double sx, double sy, int button) {
         if (button != 0) {
             return true;
         }
         double vx = layout.toVirtualX(sx), vy = layout.toVirtualY(sy);
+        mx = vx;
+        my = vy;
         for (int i = hits.size() - 1; i >= 0; i--) {
             Hit h = hits.get(i);
             if (h.contains(vx, vy)) {

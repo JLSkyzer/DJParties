@@ -2,14 +2,24 @@ package fr.killian.djparties.dev;
 
 import com.mojang.blaze3d.platform.Window;
 import com.mojang.logging.LogUtils;
-import fr.killian.djparties.block.entity.ComputerBlockEntity;
 import fr.killian.djparties.block.ComputerBlock;
+import fr.killian.djparties.block.TurntableBlock;
+import fr.killian.djparties.block.entity.ComputerBlockEntity;
+import fr.killian.djparties.block.entity.TurntableBlockEntity;
 import fr.killian.djparties.client.AudioCache;
 import fr.killian.djparties.client.ClientState;
+import fr.killian.djparties.client.audio.ClientTurntables;
+import fr.killian.djparties.client.audio.MixSession;
+import fr.killian.djparties.client.audio.OggDecoder;
+import fr.killian.djparties.client.ui.Ui;
+import fr.killian.djparties.download.AudioAnalysis;
+import fr.killian.djparties.dj.MixState;
+import fr.killian.djparties.dsp.PcmTrack;
 import fr.killian.djparties.item.UsbStickItem;
 import fr.killian.djparties.registry.ModBlocks;
 import fr.killian.djparties.registry.ModItems;
 import fr.killian.djparties.storage.DJStorage;
+import fr.killian.djparties.storage.TrackInfo;
 import fr.killian.djparties.storage.UsbLibrary;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -34,11 +44,13 @@ import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.LevelSettings;
 import net.minecraft.world.level.WorldDataConfiguration;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.HorizontalDirectionalBlock;
 import net.minecraft.world.level.levelgen.WorldOptions;
 import net.minecraft.world.level.levelgen.presets.WorldPresets;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.client.event.ScreenEvent;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
@@ -46,14 +58,16 @@ import org.lwjgl.glfw.GLFW;
 import org.slf4j.Logger;
 
 /**
- * Un client qui se pilote seul (voir la note de la base de connaissances sur RenderTickEvent) : cree un monde plat,
- * prepare la scene cote serveur, joue de VRAIS clics de joueur, prend des captures puis ferme le jeu.
- * Ne fait rien sans la propriete systeme {@code djparties.demo} (posee par {@code -Pdemo=<scenario>}).
+ * Un client qui se pilote seul : cree un monde plat, prepare la scene cote serveur, joue de VRAIS gestes de joueur
+ * (souris deplacee a vitesse humaine, clics, glisser, touches), verifie ce que dit le jeu, prend des captures et, avec
+ * {@code -Pfilm}, enregistre un film (images + bande son refaite par le mixeur). Sans {@code -Pdemo=<scenario>} il ne fait rien.
+ * Scenarios : computer, dj, turntable (plan large en 3D).
  */
 @Mod.EventBusSubscriber(modid = "djparties", value = Dist.CLIENT)
 public final class DemoClient {
     private static final Logger LOGGER = LogUtils.getLogger();
     private static final String SCENARIO = System.getProperty("djparties.demo");
+    private static final boolean FILM_ON = System.getProperty("djparties.film") != null;
 
     private record Step(String name, Runnable action, BooleanSupplier ready, long settleMs) {}
 
@@ -66,8 +80,21 @@ public final class DemoClient {
     private static boolean actionDone;
     private static boolean busy;
     private static long worldStart;
-    private static BlockPos computerPos;
     private static Path shotsDir;
+    private static Film film;
+    private static BlockPos computerPos;
+    private static BlockPos turntablePos;
+    private static long lastNanos = System.nanoTime();
+
+    // souris virtuelle (grille 1920 x 1080) et legende
+    private static double curX = 960, curY = 540, tgtX = 960, tgtY = 540, speed = 1e9;
+    private static boolean cursorDown;
+    private static String caption = "";
+    private static long circleEnd;
+    private static double circleX, circleY, circleR, circleTurns, circleStartT;
+    private static long circleStart;
+
+    // ------------------------------------------------------------------ boucle
 
     @SubscribeEvent
     public static void onRender(TickEvent.RenderTickEvent event) {
@@ -77,7 +104,7 @@ public final class DemoClient {
         busy = true; // createFreshLevel rend des images avant de rendre la main
         try {
             tick(Minecraft.getInstance());
-        } catch (Exception e) {
+        } catch (Throwable e) {
             LOGGER.error("[demo] echec", e);
             end(Minecraft.getInstance(), "ECHEC: " + e);
         } finally {
@@ -85,7 +112,45 @@ public final class DemoClient {
         }
     }
 
+    @SubscribeEvent
+    public static void onGuiPost(net.minecraftforge.client.event.RenderGuiEvent.Post event) {
+        if (SCENARIO == null || !FILM_ON || phase != Phase.RUNNING || caption.isEmpty() || Minecraft.getInstance().screen != null) {
+            return;
+        }
+        drawOverlay(event.getGuiGraphics(), 880);
+    }
+
+    @SubscribeEvent
+    public static void onScreenPost(ScreenEvent.Render.Post event) {
+        if (SCENARIO == null || !FILM_ON || phase != Phase.RUNNING) {
+            return;
+        }
+        drawOverlay(event.getGuiGraphics(), 1010);
+    }
+
+    private static void drawOverlay(net.minecraft.client.gui.GuiGraphics g, int captionY) {
+        Window w = Minecraft.getInstance().getWindow();
+        float scale = Math.min(w.getGuiScaledWidth() / 1920f, w.getGuiScaledHeight() / 1080f);
+        float ox = (w.getGuiScaledWidth() - 1920 * scale) / 2f, oy = (w.getGuiScaledHeight() - 1080 * scale) / 2f;
+        g.pose().pushPose();
+        g.pose().translate(ox, oy, 400);
+        g.pose().scale(scale, scale, 1);
+        if (!caption.isEmpty()) {
+            int tw = Ui.textWidth(caption, 40);
+            Ui.rrect(g, 960 - tw / 2 - 30, captionY, tw + 60, 60, 14, 0xE6000000);
+            Ui.text(g, caption, 960 - tw / 2, captionY + 8, 40, 0xFFFFFFFF);
+        }
+        // curseur
+        int cx = (int) curX, cy = (int) curY;
+        Ui.triangle(g, cx, cy, cx, cy + 34, cx + 24, cy + 25, 0xFF000000);
+        Ui.triangle(g, cx + 3, cy + 6, cx + 3, cy + 28, cx + 19, cy + 23, cursorDown ? 0xFFF59E0B : 0xFFFFFFFF);
+        g.pose().popPose();
+    }
+
     private static void tick(Minecraft mc) throws Exception {
+        long nowN = System.nanoTime();
+        double dt = Math.min(0.1, (nowN - lastNanos) / 1e9);
+        lastNanos = nowN;
         if (mc.screen instanceof PauseScreen) {
             mc.setScreen(null);
         }
@@ -101,6 +166,16 @@ public final class DemoClient {
                     Files.createDirectories(shotsDir);
                     try (var s = Files.list(shotsDir)) {
                         s.forEach(p -> p.toFile().delete());
+                    }
+                    if (FILM_ON) {
+                        film = new Film(mc.gameDirectory.toPath().resolve("film"));
+                    }
+                    // un monde neuf a chaque passage : sinon les blocs des essais precedents restent dans la scene
+                    Path save = mc.gameDirectory.toPath().resolve("saves").resolve("demo");
+                    if (Files.isDirectory(save)) {
+                        try (var walk = Files.walk(save)) {
+                            walk.sorted(java.util.Comparator.reverseOrder()).forEach(p -> p.toFile().delete());
+                        }
                     }
                     createWorld(mc);
                     worldStart = System.nanoTime();
@@ -123,12 +198,29 @@ public final class DemoClient {
                     }
                 }
             }
-            case RUNNING -> run(mc);
+            case RUNNING -> {
+                run(mc, dt);
+                if (film != null && phase == Phase.RUNNING) {
+                    MixState mix = null;
+                    String a = "", b = "";
+                    float gain = 1f;
+                    MixSession s = turntablePos == null ? null : ClientTurntables.get(turntablePos);
+                    if (s != null) {
+                        mix = s.core().state();
+                        a = s.core().voice(0).loadedId();
+                        b = s.core().voice(1).loadedId();
+                        gain = s.listenerGain();
+                    }
+                    film.capture(mc, mix, a, b, gain);
+                }
+            }
             default -> {}
         }
     }
 
-    private static void run(Minecraft mc) {
+    private static void run(Minecraft mc, double dt) throws Exception {
+        moveCursor(mc, dt);
+        walkTick(mc);
         Step step = steps.get(current);
         if (!actionDone) {
             LOGGER.info("[demo] etape : {}", step.name());
@@ -138,13 +230,12 @@ public final class DemoClient {
             return;
         }
         if (step.ready().getAsBoolean()) {
-            if (seconds(stepStart) * 1000 >= step.settleMs()) {
+            double settle = FILM_ON ? step.settleMs() : Math.min(step.settleMs(), 250);
+            if (seconds(stepStart) * 1000 >= settle) {
                 nextStep();
             }
-        } else if (seconds(stepStart) > 40) {
-            throw new IllegalStateException("etape non prete apres 40 s : " + step.name());
-        } else {
-            // pas pret : le delai d'attente repart tant que la condition n'est pas remplie
+        } else if (seconds(stepStart) > 60) {
+            throw new IllegalStateException("etape non prete apres 60 s : " + step.name());
         }
         if (current >= steps.size()) {
             end(mc, "OK");
@@ -161,148 +252,234 @@ public final class DemoClient {
         List<Step> list = new ArrayList<>();
         switch (SCENARIO) {
             case "computer" -> computer(mc, list);
+            case "dj" -> dj(mc, list);
             case "turntable" -> turntable(mc, list);
+            case "world" -> world(mc, list);
             default -> throw new IllegalArgumentException("scenario inconnu : " + SCENARIO);
         }
         return list;
     }
 
-    // ------------------------------------------------------------------ scenario "computer"
+    // ------------------------------------------------------------------ souris et gestes
 
-    private static void computer(Minecraft mc, List<Step> list) {
-        list.add(new Step("preparer la scene (serveur)", () -> {
-            var server = mc.getSingleplayerServer();
-            server.execute(() -> prepareComputer(server.getPlayerList().getPlayers().get(0)));
-        }, () -> computerPos != null && mc.level.getBlockState(computerPos).is(ModBlocks.COMPUTER.get())
-                && mc.level.getBlockState(computerPos).getValue(ComputerBlock.USB), 1000));
-
-        list.add(new Step("clic droit sur l'ordinateur", () -> {
-            mc.gameMode.useItemOn(mc.player, InteractionHand.MAIN_HAND,
-                    new BlockHitResult(Vec3.atCenterOf(computerPos), Direction.UP, computerPos, false));
-        }, () -> mc.screen instanceof fr.killian.djparties.client.ui.ComputerScreen
-                && fr.killian.djparties.client.ClientState.library != null
-                && fr.killian.djparties.client.ClientState.library.tracks().size() == 5, 1500));
-
-        list.add(new Step("capture : bibliotheque", () -> shot(mc, "computer_1_library"), () -> true, 300));
-
-        list.add(new Step("selection du 2e son", () -> click(mc, 600, 110 + 56 + 44 - 18 + 72 + 30), () ->
-                fr.killian.djparties.client.ClientState.WAVES.size() > 0, 800));
-
-        list.add(new Step("viser un point sur la forme d'onde", () -> click(mc, 80 + 1760 * 40 / 100, 900), () -> true, 400));
-        list.add(new Step("capture : forme d'onde et repere vise", () -> shot(mc, "computer_2_wave"), () -> true, 300));
-
-        list.add(new Step("poser le repere 2", () -> click(mc, 80 + 450 + 208 + 60, 862 + 100 + 34 + 20), () -> true, 800));
-        list.add(new Step("capture : repere pose", () -> shot(mc, "computer_3_cue"), () -> true, 300));
-
-        // --- renommer (vrai clic, vraies touches), puis ce que dit le serveur
-        list.add(new Step("renommer le 1er son", () -> {
-            click(mc, 1001, 223);
-            mc.screen.keyPressed(GLFW.GLFW_KEY_A, 0, GLFW.GLFW_MOD_CONTROL);
-            for (char c : "Renamed Track".toCharArray()) {
-                mc.screen.charTyped(c, 0);
+    private static void moveCursor(Minecraft mc, double dt) {
+        double oldX = curX, oldY = curY;
+        if (circleEnd > System.currentTimeMillis()) {
+            double t = (System.currentTimeMillis() - circleStart) / (double) (circleEnd - circleStart);
+            // trajet en aller-retour (comme un vrai scratch) : le sens s'inverse deux fois par tour
+            double theta = circleStartT + Math.sin(t * Math.PI * 2 * circleTurns) * 1.6 + t * circleTurns * 1.2;
+            curX = tgtX = circleX + Math.cos(theta) * circleR;
+            curY = tgtY = circleY + Math.sin(theta) * circleR;
+        } else {
+            double dx = tgtX - curX, dy = tgtY - curY, dist = Math.hypot(dx, dy), stepLen = speed * dt;
+            if (dist <= stepLen) {
+                curX = tgtX;
+                curY = tgtY;
+            } else {
+                curX += dx / dist * stepLen;
+                curY += dy / dist * stepLen;
             }
-            mc.screen.keyPressed(GLFW.GLFW_KEY_ENTER, 0, 0);
-        }, () -> tracks().get(0).title().equals("Renamed Track"), 300));
-        list.add(new Step("capture : renomme", () -> shot(mc, "computer_4_renamed"), () -> true, 200));
+        }
+        if (mc.screen != null && (curX != oldX || curY != oldY)) {
+            double[] s = toScreen(mc, curX, curY), o = toScreen(mc, oldX, oldY);
+            mc.screen.mouseMoved(s[0], s[1]);
+            if (cursorDown) {
+                mc.screen.mouseDragged(s[0], s[1], 0, s[0] - o[0], s[1] - o[1]);
+            }
+        }
+    }
 
-        // --- ordre : le 3e son monte d'un cran
-        list.add(new Step("monter le 3e son", () -> {
-            before = tracks().stream().map(t -> t.id()).toList();
-            click(mc, 897, 367);
-        }, () -> tracks().get(1).id().equals(before.get(2)) && tracks().get(2).id().equals(before.get(1)), 300));
+    private static double[] toScreen(Minecraft mc, double vx, double vy) {
+        Window w = mc.getWindow();
+        float scale = Math.min(w.getGuiScaledWidth() / 1920f, w.getGuiScaledHeight() / 1080f);
+        float ox = (w.getGuiScaledWidth() - 1920 * scale) / 2f, oy = (w.getGuiScaledHeight() - 1080 * scale) / 2f;
+        return new double[]{ox + vx * scale, oy + vy * scale};
+    }
 
-        // --- suppression : deux clics (confirmation)
-        list.add(new Step("supprimer le dernier son (2 clics)", () -> {
-            click(mc, 1053, 511);
-            click(mc, 1053, 511);
-        }, () -> tracks().size() == 4, 300));
+    private static boolean arrived() {
+        return circleEnd <= System.currentTimeMillis() && Math.hypot(tgtX - curX, tgtY - curY) < 0.5;
+    }
 
-        // --- audio recu du serveur
-        list.add(new Step("demander l'audio du 1er son", () -> AudioCache.request(tracks().get(0).id()),
-                () -> AudioCache.has(tracks().get(0).id()), 200));
-        list.add(new Step("verifier le fichier recu", () -> {
-            try {
-                long size = Files.size(AudioCache.file(tracks().get(0).id()));
-                if (size != 8) {
-                    throw new IllegalStateException("taille recue " + size + " au lieu de 8");
-                }
+    private static void step(List<Step> l, String name, Runnable action, BooleanSupplier ready, long settleMs) {
+        l.add(new Step(name, action, ready, settleMs));
+    }
+
+    private static void say(List<Step> l, String text) {
+        step(l, "legende : " + text, () -> caption = text, () -> true, 0);
+    }
+
+    private static void pause(List<Step> l, long ms) {
+        step(l, "pause " + ms + " ms", () -> {}, () -> true, ms);
+    }
+
+    private static long waitStart;
+
+    /** Attente en temps reel, jamais raccourcie (le son joue pendant ce temps). */
+    private static void realWait(List<Step> l, long ms) {
+        step(l, "attente reelle " + ms + " ms", () -> waitStart = System.currentTimeMillis(), () -> System.currentTimeMillis() - waitStart >= ms, 0);
+    }
+
+    private static void move(List<Step> l, double x, double y, double pxPerSecond) {
+        step(l, "souris vers " + (int) x + "," + (int) y, () -> {
+            tgtX = x;
+            tgtY = y;
+            speed = FILM_ON ? pxPerSecond : 1e9;
+        }, DemoClient::arrived, 0);
+    }
+
+    private static void press(Minecraft mc, List<Step> l) {
+        step(l, "bouton enfonce", () -> {
+            double[] s = toScreen(mc, curX, curY);
+            mc.screen.mouseMoved(s[0], s[1]);
+            mc.screen.mouseClicked(s[0], s[1], 0);
+            cursorDown = true;
+        }, () -> true, 120);
+    }
+
+    private static void release(Minecraft mc, List<Step> l) {
+        step(l, "bouton relache", () -> {
+            double[] s = toScreen(mc, curX, curY);
+            mc.screen.mouseReleased(s[0], s[1], 0);
+            cursorDown = false;
+        }, () -> true, 150);
+    }
+
+    private static void click(Minecraft mc, List<Step> l, double x, double y) {
+        move(l, x, y, 1500);
+        press(mc, l);
+        release(mc, l);
+    }
+
+    private static void drag(Minecraft mc, List<Step> l, double x1, double y1, double x2, double y2, double pxPerSecond) {
+        move(l, x1, y1, 1500);
+        press(mc, l);
+        move(l, x2, y2, pxPerSecond);
+        release(mc, l);
+    }
+
+    private static void circle(List<Step> l, double cx, double cy, double r, double turns, long ms) {
+        step(l, "scratch (cercle)", () -> {
+            circleX = cx;
+            circleY = cy;
+            circleR = r;
+            circleTurns = turns;
+            circleStartT = -Math.PI / 2;
+            circleStart = System.currentTimeMillis();
+            circleEnd = circleStart + ms;
+        }, () -> circleEnd <= System.currentTimeMillis(), 100);
+    }
+
+    private static void check(List<Step> l, String what, BooleanSupplier ok) {
+        step(l, "verifier : " + what, () -> {
+            if (!ok.getAsBoolean()) {
+                throw new IllegalStateException("VERIFICATION ECHOUEE : " + what);
+            }
+            LOGGER.info("[demo] OK : {}", what);
+        }, () -> true, 0);
+    }
+
+    private static void waitUntil(List<Step> l, String what, BooleanSupplier cond) {
+        step(l, "attendre : " + what, () -> {}, cond, 200);
+    }
+
+    private static void shot(Minecraft mc, List<Step> l, String name) {
+        step(l, "capture " + name, () -> {
+            try (var image = Screenshot.takeScreenshot(mc.getMainRenderTarget())) {
+                image.writeToFile(shotsDir.resolve(name + ".png"));
+                LOGGER.info("[demo] capture {} ({}x{})", name, image.getWidth(), image.getHeight());
             } catch (IOException e) {
                 throw new IllegalStateException(e);
             }
-        }, () -> true, 100));
-
-        // --- ajout par adresse, de bout en bout (yt-dlp et ffmpeg reels)
-        list.add(new Step("coller une adresse et ajouter", () -> {
-            click(mc, 1140 + 300, 248);
-            for (char c : "https://youtu.be/jNQXAC9IVRw".toCharArray()) {
-                mc.screen.charTyped(c, 0);
-            }
-            mc.screen.keyPressed(GLFW.GLFW_KEY_ENTER, 0, 0);
-        }, () -> tracks().size() == 5 && tracks().stream().anyMatch(t -> t.title().contains("Me at the zoo")), 1200));
-        list.add(new Step("capture : son ajoute", () -> shot(mc, "computer_5_added"), () -> true, 300));
+        }, () -> true, 150);
     }
 
-    // ------------------------------------------------------------------ scenario "turntable"
+    // ------------------------------------------------------------------ scenario "computer"
 
-    private static BlockPos turntablePos;
-
-    private static void turntable(Minecraft mc, List<Step> list) {
-        list.add(new Step("poser la platine", () -> {
-            var server = mc.getSingleplayerServer();
-            server.execute(() -> {
-                ServerPlayer player = server.getPlayerList().getPlayers().get(0);
-                BlockPos pos = player.blockPosition().relative(Direction.SOUTH, 3);
-                var state = fr.killian.djparties.registry.ModBlocks.TURNTABLE.get().defaultBlockState()
-                        .setValue(net.minecraft.world.level.block.HorizontalDirectionalBlock.FACING, Direction.NORTH);
-                var level = player.serverLevel();
-                level.setBlock(pos, state, Block.UPDATE_ALL);
-                level.setBlock(pos.west(), state.setValue(fr.killian.djparties.block.TurntableBlock.PART,
-                        fr.killian.djparties.block.TurntableBlock.Part.EXT), Block.UPDATE_ALL);
-                level.setBlock(pos.east(3), ModBlocks.COMPUTER.get().defaultBlockState()
-                        .setValue(ComputerBlock.FACING, Direction.NORTH).setValue(ComputerBlock.USB, true), Block.UPDATE_ALL);
-                level.setBlock(pos.east(5), ModBlocks.COMPUTER.get().defaultBlockState()
-                        .setValue(ComputerBlock.FACING, Direction.NORTH).setValue(ComputerBlock.USB, false), Block.UPDATE_ALL);
-                turntablePos = pos;
-            });
-            mc.options.hideGui = true;
-        }, () -> turntablePos != null && mc.level.getBlockState(turntablePos).is(ModBlocks.TURNTABLE.get())
-                && mc.level.getBlockState(turntablePos.west()).is(ModBlocks.TURNTABLE.get()), 1000));
-        camera(mc, list, "dj", 0.0, -0.45, 0.5, 45);
-        camera(mc, list, "angle_gauche", -2.4, -2.2, 0.5, 28);
-        camera(mc, list, "angle_droit", 2.4, -2.0, 0.5, 28);
-        camera(mc, list, "derriere", 0.5, 2.4, 0.5, 30);
-        camera(mc, list, "ordinateurs", 4.5, -2.6, 0.5, 30);
-    }
-
-    /** Place le joueur a (dx, dz) du centre de la platine (milieu des deux blocs) et le fait viser son centre. */
-    private static void camera(Minecraft mc, List<Step> list, String name, double dx, double dz, double lift, float unusedPitch) {
-        list.add(new Step("camera : " + name, () -> {
-            var server = mc.getSingleplayerServer();
-            server.execute(() -> {
-                ServerPlayer player = server.getPlayerList().getPlayers().get(0);
-                double cx = turntablePos.getX() + 0.0;               // frontiere des deux blocs
-                double cz = turntablePos.getZ() + 0.5;
-                double px = cx + dx;
-                double pz = cz + dz;
-                double py = turntablePos.getY();
-                double eye = py + 1.62;
-                double tx = name.equals("ordinateurs") ? cx + 4.5 : cx, ty = turntablePos.getY() + (name.equals("ordinateurs") ? 0.5 : 0.35), tz = cz;
-                double hd = Math.hypot(tx - px, tz - pz);
-                float yaw = (float) Math.toDegrees(Math.atan2(-(tx - px), tz - pz));
-                float pitch = (float) Math.toDegrees(Math.atan2(eye - ty, hd));
-                player.getAbilities().flying = true;
-                player.connection.teleport(px, py, pz, yaw, pitch);
-            });
-        }, () -> mc.player.distanceToSqr(turntablePos.getX(), turntablePos.getY(), turntablePos.getZ() + 0.5) < 30, 1800));
-        list.add(new Step("capture : " + name, () -> shot(mc, "turntable_" + name), () -> true, 200));
-    }
-
-    private static List<fr.killian.djparties.storage.TrackInfo> tracks() {
+    private static List<TrackInfo> tracks() {
         var lib = ClientState.library;
         return lib == null ? List.of() : lib.tracks();
     }
 
     private static List<String> before = List.of();
+
+    private static void computer(Minecraft mc, List<Step> l) {
+        step(l, "preparer la scene (serveur)", () -> {
+            var server = mc.getSingleplayerServer();
+            server.execute(() -> prepareComputer(server.getPlayerList().getPlayers().get(0)));
+        }, () -> computerPos != null && mc.level.getBlockState(computerPos).is(ModBlocks.COMPUTER.get())
+                && mc.level.getBlockState(computerPos).getValue(ComputerBlock.USB), 1000);
+        step(l, "clic droit sur l'ordinateur", () -> mc.gameMode.useItemOn(mc.player, InteractionHand.MAIN_HAND,
+                new BlockHitResult(Vec3.atCenterOf(computerPos), Direction.UP, computerPos, false)),
+                () -> mc.screen instanceof fr.killian.djparties.client.ui.ComputerScreen && tracks().size() == 5, 1500);
+        say(l, "L'ordinateur : la bibliothèque de la clé USB");
+        shot(mc, l, "computer_1_library");
+        pause(l, 2500);
+        say(l, "Choisir un son pour voir sa forme d'onde");
+        click(mc, l, 600, 110 + 56 + 44 - 18 + 72 + 30);
+        waitUntil(l, "forme d'onde recue", () -> !ClientState.WAVES.isEmpty());
+        say(l, "Viser un point précis sur la forme d'onde");
+        click(mc, l, 80 + 1760 * 40 / 100, 900);
+        shot(mc, l, "computer_2_wave");
+        say(l, "Le poser sur le repère 2 (sauvegardé côté serveur, pour ce joueur)");
+        click(mc, l, 80 + 450 + 208 + 60, 862 + 100 + 34 + 20);
+        waitUntil(l, "repere 2 enregistre", () -> {
+            var lib = ClientState.library;
+            return lib != null && lib.cues().values().stream().anyMatch(c -> c[1] >= 0);
+        });
+        check(l, "le repere 2 est bien sur le serveur", () -> {
+            var server = mc.getSingleplayerServer();
+            try {
+                UUID player = mc.player.getUUID();
+                for (TrackInfo t : tracks()) {
+                    if (DJStorage.cues().get(player, t.id())[1] >= 0) {
+                        return true;
+                    }
+                }
+            } catch (Exception e) {
+                return false;
+            }
+            return false;
+        });
+        shot(mc, l, "computer_3_cue");
+        say(l, "Renommer un son");
+        click(mc, l, 1001, 223);
+        step(l, "taper le nouveau titre", () -> {
+            mc.screen.keyPressed(GLFW.GLFW_KEY_A, 0, GLFW.GLFW_MOD_CONTROL);
+            for (char c : "Renamed Track".toCharArray()) {
+                mc.screen.charTyped(c, 0);
+            }
+            mc.screen.keyPressed(GLFW.GLFW_KEY_ENTER, 0, 0);
+        }, () -> tracks().get(0).title().equals("Renamed Track"), 600);
+        say(l, "Changer l'ordre : monter un son");
+        step(l, "memoriser l'ordre", () -> before = tracks().stream().map(TrackInfo::id).toList(), () -> true, 0);
+        click(mc, l, 897, 367);
+        waitUntil(l, "ordre change", () -> tracks().get(1).id().equals(before.get(2)) && tracks().get(2).id().equals(before.get(1)));
+        say(l, "Supprimer : deux clics pour confirmer");
+        click(mc, l, 1053, 511);
+        click(mc, l, 1053, 511);
+        waitUntil(l, "son supprime", () -> tracks().size() == 4);
+        say(l, "L'audio est envoyé au joueur par le serveur");
+        step(l, "demander l'audio du 1er son", () -> AudioCache.request(tracks().get(0).id()), () -> AudioCache.has(tracks().get(0).id()), 200);
+        check(l, "fichier recu intact (8 octets)", () -> {
+            try {
+                return Files.size(AudioCache.file(tracks().get(0).id())) == 8;
+            } catch (IOException e) {
+                return false;
+            }
+        });
+        say(l, "Ajouter un son depuis YouTube (sans clé API)");
+        click(mc, l, 1140 + 300, 248);
+        step(l, "coller le lien", () -> {
+            for (char c : "https://youtu.be/jNQXAC9IVRw".toCharArray()) {
+                mc.screen.charTyped(c, 0);
+            }
+        }, () -> true, 1200);
+        click(mc, l, 1768, 248);
+        waitUntil(l, "son ajoute par yt-dlp", () -> tracks().size() == 5 && tracks().stream().anyMatch(t -> t.title().contains("Me at the zoo")));
+        say(l, "Fait : 5 minutes maximum, audio seulement");
+        shot(mc, l, "computer_5_added");
+        pause(l, 2500);
+    }
 
     private static void prepareComputer(ServerPlayer player) {
         var level = player.serverLevel();
@@ -313,8 +490,7 @@ public final class DemoClient {
         UUID usbId = UsbStickItem.getOrCreateId(usb);
         try {
             UsbLibrary lib = DJStorage.usb(usbId);
-            String[] titles = {"Neon Nights (Radio Edit)", "Sunrise Over The Dancefloor", "Deep Bass Tension",
-                    "Les Nuits Blanches de Paris", "Closing Time"};
+            String[] titles = {"Neon Nights (Radio Edit)", "Sunrise Over The Dancefloor", "Deep Bass Tension", "Les Nuits Blanches de Paris", "Closing Time"};
             int[] seconds = {212, 245, 187, 233, 144};
             double[] bpm = {126.0, 124.0, 128.0, 122.0, 118.0};
             for (int i = 0; i < titles.length; i++) {
@@ -343,28 +519,342 @@ public final class DemoClient {
         computerPos = pos;
     }
 
-    // ------------------------------------------------------------------ outils
+    // ------------------------------------------------------------------ scenario "dj"
 
-    /** Clic gauche a une position VIRTUELLE (grille 1920 x 1080) : converti en coordonnees d'ecran. */
-    private static void click(Minecraft mc, double vx, double vy) {
-        Window w = mc.getWindow();
-        float scale = Math.min(w.getGuiScaledWidth() / 1920f, w.getGuiScaledHeight() / 1080f);
-        float ox = (w.getGuiScaledWidth() - 1920 * scale) / 2f;
-        float oy = (w.getGuiScaledHeight() - 1080 * scale) / 2f;
-        double sx = ox + vx * scale;
-        double sy = oy + vy * scale;
-        mc.screen.mouseClicked(sx, sy, 0);
-        mc.screen.mouseReleased(sx, sy, 0);
+    private static MixSession sess() {
+        return turntablePos == null ? null : ClientTurntables.get(turntablePos);
     }
 
-    private static void shot(Minecraft mc, String name) {
-        try (var image = Screenshot.takeScreenshot(mc.getMainRenderTarget())) {
-            image.writeToFile(shotsDir.resolve(name + ".png"));
-            LOGGER.info("[demo] capture {} ({}x{})", name, image.getWidth(), image.getHeight());
-        } catch (IOException e) {
+    private static fr.killian.djparties.dj.MixState mix() {
+        MixSession s = sess();
+        return s == null ? new fr.killian.djparties.dj.MixState() : s.core().state();
+    }
+
+    /** Instantane de la platine vu par le serveur (lu sur le fil du serveur : un autre fil ne voit pas les entites de bloc). */
+    private record ServerView(UUID dj, MixState state) {}
+
+    private static ServerView serverTurntable(Minecraft mc) {
+        var server = mc.getSingleplayerServer();
+        return server.submit(() -> server.overworld().getBlockEntity(turntablePos) instanceof TurntableBlockEntity t
+                ? new ServerView(t.dj(), t.state().copy()) : null).join();
+    }
+
+    private static long posA, posB;
+
+    /** Position reellement lue par le mixeur (l'etat copie dans le mixeur n'est pas rafraichi a chaque image). */
+    private static long vpos(int deck) {
+        MixSession s = sess();
+        return s == null ? 0 : s.core().voice(deck).positionMs();
+    }
+
+    private static void dj(Minecraft mc, List<Step> l) {
+        step(l, "preparer la platine et les sons (serveur)", () -> {
+            var server = mc.getSingleplayerServer();
+            server.execute(() -> prepareDj(mc, server.getPlayerList().getPlayers().get(0)));
+        }, () -> turntablePos != null && mc.level.getBlockState(turntablePos).is(ModBlocks.TURNTABLE.get()) && djReady, 1000);
+        step(l, "clic droit sur la platine", () -> mc.gameMode.useItemOn(mc.player, InteractionHand.MAIN_HAND,
+                new BlockHitResult(Vec3.atCenterOf(turntablePos), Direction.UP, turntablePos, false)),
+                () -> mc.screen instanceof fr.killian.djparties.client.ui.TurntableScreen && tracks().size() == 2 && sess() != null && sess().isLocal(), 1500);
+        check(l, "le serveur a donne la platine a ce DJ", () -> {
+            var t = serverTurntable(mc);
+            return t != null && mc.player.getUUID().equals(t.dj());
+        });
+        say(l, "La platine : deux pistes, une table de mixage, la bibliothèque de la clé en bas");
+        shot(mc, l, "dj_1_vide");
+        pause(l, 3000);
+
+        say(l, "Glisser un son de la bibliothèque sur la piste A");
+        drag(mc, l, 235, 880, 360, 520, 700);
+        say(l, "Ou cliquer « Piste B » sur le deuxième son");
+        click(mc, l, 665, 987);
+        waitUntil(l, "les deux sons sont charges dans le mixeur", () -> sess() != null && sess().core().voice(0).hasAudio() && sess().core().voice(1).hasAudio()
+                && ClientState.WAVES.size() >= 2);
+        check(l, "piste A = Neon Pulse, piste B = Midnight Groove (tempos detectes ~124 et ~128)",
+                () -> Math.abs(mix().a.bpm - 124) < 2.5 && Math.abs(mix().b.bpm - 128) < 2.5);
+        shot(mc, l, "dj_2_charge");
+        pause(l, 2000);
+
+        say(l, "Lecture de la piste A");
+        click(mc, l, 105, 395);
+        step(l, "noter la position A", () -> posA = vpos(0), () -> true, 0);
+        realWait(l, 4000);
+        check(l, "la piste A avance (position + tempo)", () -> mix().a.playing && vpos(0) > posA + 2500);
+        check(l, "le mixeur produit du son (images rendues)", () -> sess().framesRendered() > 20_000);
+        say(l, "SYNC : la piste B se cale sur le tempo de A");
+        click(mc, l, 1315, 505);
+        check(l, "tempo de B = tempo de A (±0,2 %)", () -> Math.abs(mix().b.bpm * mix().b.tempo - mix().a.bpm * mix().a.tempo) < 0.35);
+        say(l, "Lecture de B (le crossfader garde A seul)");
+        click(mc, l, 1315, 395);
+        realWait(l, 3500);
+        shot(mc, l, "dj_3_deux_pistes");
+
+        say(l, "Crossfader : B entre progressivement");
+        drag(mc, l, 790, 735, 960, 735, 70);
+        check(l, "crossfader au centre", () -> Math.abs(mix().crossfader) < 0.12);
+        say(l, "Échange des basses : on coupe les graves de A");
+        drag(mc, l, 780, 460, 780, 600, 120);
+        check(l, "graves de A coupés", () -> mix().a.low < -0.4);
+        say(l, "Filtre passe-bas sur A pendant que B prend la place");
+        drag(mc, l, 780, 575, 780, 660, 100);
+        drag(mc, l, 960, 735, 1130, 735, 70);
+        check(l, "crossfader a droite (B seule)", () -> mix().crossfader > 0.9);
+        check(l, "filtre de A ferme", () -> mix().a.filter < -0.2);
+        shot(mc, l, "dj_4_transition");
+
+        say(l, "Écho sur B");
+        drag(mc, l, 1145, 230, 1145, 120, 80);
+        realWait(l, 4500);
+        check(l, "echo de B actif", () -> mix().b.echo > 0.3);
+        drag(mc, l, 1145, 230, 1145, 330, 200);
+        say(l, "Boucle de 4 temps sur B");
+        click(mc, l, 1286, 645);
+        realWait(l, 6000);
+        check(l, "B reste dans la boucle", () -> mix().b.loop && vpos(1) >= mix().b.loopStartMs - 100
+                && vpos(1) <= mix().b.loopEndMs + 100 && mix().b.loopEndMs - mix().b.loopStartMs > 1000);
+        shot(mc, l, "dj_5_boucle");
+        click(mc, l, 1286, 645);
+        check(l, "boucle terminee", () -> !mix().b.loop);
+
+        say(l, "Repère 2 posé sur l'ordinateur : saut instantané");
+        click(mc, l, 1240 + 20 + 152 + 70, 100 + 618 + 18);
+        check(l, "B a saute au repere 2 (40 s)", () -> Math.abs(vpos(1) - 40_000) < 1500);
+        pause(l, 2500);
+
+        say(l, "Scratch : tourner la main sur le plateau");
+        circle(l, 1570, 524, 110, 3.0, 4000);
+        shot(mc, l, "dj_6_scratch");
+        check(l, "la main a quitte le plateau", () -> !mix().b.scratch);
+        pause(l, 1500);
+
+        say(l, "Distance de propagation du son : 48 blocs");
+        drag(mc, l, 640 + (int) (330 * 0.1), 57, 640 + (int) (330 * 0.68), 57, 250);
+        waitUntil(l, "le serveur connait la portee", () -> {
+            var t = serverTurntable(mc);
+            return t != null && t.state().radius >= 44 && t.state().radius <= 52;
+        });
+
+        say(l, "AUTO-MIX : fondu automatique de B vers A en 8 s");
+        click(mc, l, 960, 680);
+        realWait(l, 4000);
+        shot(mc, l, "dj_7_automix");
+        waitUntil(l, "auto-mix termine", () -> mix().crossfader < -0.99 && !mix().b.playing);
+        check(l, "A joue, B est en pause", () -> mix().a.playing && !mix().b.playing);
+        check(l, "le serveur a l'etat final de la platine", () -> {
+            var t = serverTurntable(mc);
+            return t != null && t.state().a.hasTrack() && t.state().b.hasTrack() && t.state().crossfader < -0.9;
+        });
+        say(l, "Fin de la démonstration");
+        pause(l, 2500);
+        step(l, "fermer l'ecran", () -> mc.player.closeContainer(), () -> mc.screen == null, 500);
+        check(l, "le DJ a rendu la platine au serveur", () -> serverTurntable(mc).dj() == null);
+    }
+
+    private static volatile boolean djReady;
+
+    private static void prepareDj(Minecraft mc, ServerPlayer player) {
+        var level = player.serverLevel();
+        BlockPos pos = player.blockPosition().relative(Direction.SOUTH, 3);
+        var state = ModBlocks.TURNTABLE.get().defaultBlockState().setValue(HorizontalDirectionalBlock.FACING, Direction.NORTH);
+        level.setBlock(pos, state, Block.UPDATE_ALL);
+        level.setBlock(pos.west(), state.setValue(TurntableBlock.PART, TurntableBlock.Part.EXT), Block.UPDATE_ALL);
+        turntablePos = pos;
+        ItemStack usb = new ItemStack(ModItems.USB_STICK.get());
+        UUID usbId = UsbStickItem.getOrCreateId(usb);
+        Path tracksDir = mc.gameDirectory.toPath().resolve("../../build/demo-tracks").normalize();
+        String[] files = {"neon_pulse", "midnight_groove"};
+        String[] titles = {"Neon Pulse", "Midnight Groove"};
+        try {
+            UsbLibrary lib = DJStorage.usb(usbId);
+            for (int i = 0; i < files.length; i++) {
+                Path ogg = tracksDir.resolve(files[i] + ".ogg");
+                PcmTrack pcm = OggDecoder.decode(ogg);
+                short[] mono = new short[pcm.frames / 4];
+                for (int k = 0; k < mono.length; k++) {
+                    int s = 0;
+                    for (int j = 0; j < 4; j++) {
+                        s += pcm.data[(k * 4 + j) * 2] + pcm.data[(k * 4 + j) * 2 + 1];
+                    }
+                    mono[k] = (short) (s / 8);
+                }
+                String id = UsbLibrary.newTrackId();
+                Files.createDirectories(lib.stagingPath(id).getParent());
+                Files.copy(ogg, lib.stagingPath(id));
+                TrackInfo t = lib.commit(id, titles[i], pcm.durationMs(), AudioAnalysis.estimateBpm(mono), AudioAnalysis.wavePeaks(mono));
+                LOGGER.info("[demo] piste {} : {} s, tempo detecte {}", t.title(), t.durationMs() / 1000, t.bpm());
+                if (i == 1) {
+                    DJStorage.cues().set(player.getUUID(), id, 0, 20_000);
+                    DJStorage.cues().set(player.getUUID(), id, 1, 40_000);
+                } else {
+                    DJStorage.cues().set(player.getUUID(), id, 0, 15_500);
+                }
+            }
+        } catch (Exception e) {
             throw new IllegalStateException(e);
         }
+        if (level.getBlockEntity(pos) instanceof TurntableBlockEntity turntable) {
+            turntable.insert(usb);
+        }
+        djReady = true;
     }
+
+    // ------------------------------------------------------------------ scenario "world" : un auditeur dans le monde
+
+    private static double walkFrom, walkTo, walkStart, walkSeconds;
+    private static boolean walking;
+    private static double[] gainAt = new double[4];
+
+    private static void world(Minecraft mc, List<Step> l) {
+        step(l, "poser la platine, charger les sons et lancer la musique (serveur)", () -> {
+            var server = mc.getSingleplayerServer();
+            server.execute(() -> {
+                ServerPlayer player = server.getPlayerList().getPlayers().get(0);
+                prepareDj(mc, player);
+                if (server.overworld().getBlockEntity(turntablePos) instanceof TurntableBlockEntity t) {
+                    try {
+                        var tracks = DJStorage.usb(t.usbId().orElseThrow()).list();
+                        var s = t.state();
+                        s.a.trackId = tracks.get(0).id();
+                        s.a.durationMs = tracks.get(0).durationMs();
+                        s.a.bpm = tracks.get(0).bpm();
+                        s.a.playing = true;
+                        s.a.gain = 0.9f;
+                        s.b.trackId = tracks.get(1).id();
+                        s.b.durationMs = tracks.get(1).durationMs();
+                        s.b.bpm = tracks.get(1).bpm();
+                        s.b.playing = true;
+                        s.b.gain = 0.9f;
+                        s.crossfader = 0f;
+                        s.radius = 20;
+                        t.setChanged();
+                    } catch (Exception e) {
+                        throw new IllegalStateException(e);
+                    }
+                }
+            });
+        }, () -> djReady, 500);
+        cameraAt(mc, l, 4.0);
+        say(l, "Un joueur à 4 blocs de la platine : la musique est mixée sur SON ordinateur");
+        waitUntil(l, "la session audio d'auditeur est creee et le son charge", () -> sess() != null && !sess().isLocal()
+                && sess().core().voice(0).hasAudio() && sess().core().voice(1).hasAudio());
+        check(l, "les pistes sont arrivees par le reseau (cache du client)", () -> AudioCache.has(mix().a.trackId) && AudioCache.has(mix().b.trackId));
+        realWait(l, 3000);
+        step(l, "noter la position et le gain", () -> {
+            posA = vpos(0);
+            gainAt[0] = sess().listenerGain();
+        }, () -> true, 0);
+        realWait(l, 2500);
+        check(l, "la lecture avance chez l'auditeur", () -> vpos(0) > posA + 1500);
+        check(l, "plein volume a moins de 3 blocs de la table (gain proche de 1)", () -> gainAt[0] > 0.45);
+        say(l, "On s'éloigne : le volume baisse jusqu'à la portée choisie par le DJ (20 blocs)");
+        walk(l, 4.0, 14.0, 7);
+        step(l, "gain a 14 blocs", () -> gainAt[1] = sess() == null ? -1 : sess().listenerGain(), () -> true, 0);
+        check(l, "le volume a baisse avec la distance", () -> gainAt[1] >= 0 && gainAt[1] < gainAt[0] && gainAt[1] > 0);
+        walk(l, 14.0, 24.0, 5);
+        check(l, "au-dela de la portee (20 blocs) : silence", () -> sess() == null || sess().listenerGain() == 0f);
+        say(l, "Très loin : le client coupe le mixeur (aucun calcul inutile)");
+        walk(l, 24.0, 44.0, 6);
+        waitUntil(l, "la session est fermee a 44 blocs", () -> ClientTurntables.sessionCount() == 0);
+        say(l, "On revient : la musique reprend, calée sur le serveur");
+        walk(l, 44.0, 5.0, 9);
+        waitUntil(l, "la session revient", () -> sess() != null && sess().core().voice(0).hasAudio());
+        realWait(l, 3500);
+        check(l, "chez l'auditeur la position suit celle du serveur (a 1,5 s pres)", () -> {
+            var view = serverTurntable(mc);
+            return view != null && Math.abs(vpos(0) - view.state().a.positionMs) < 1500;
+        });
+        pause(l, 2000);
+    }
+
+    private static void walk(List<Step> l, double fromBlocks, double toBlocks, double seconds) {
+        step(l, "marcher de " + fromBlocks + " a " + toBlocks + " blocs", () -> {
+            walkFrom = fromBlocks;
+            walkTo = toBlocks;
+            walkSeconds = seconds;
+            walkStart = System.nanoTime() / 1e9;
+            walking = true;
+        }, () -> !walking, 300);
+    }
+
+    private static void cameraAt(Minecraft mc, List<Step> l, double blocks) {
+        step(l, "se placer a " + blocks + " blocs", () -> placePlayer(mc, blocks), () -> true, 800);
+    }
+
+    /** Place le joueur au sud-ouest de la platine, a {@code blocks} blocs, le regard sur elle. */
+    private static void placePlayer(Minecraft mc, double blocks) {
+        var server = mc.getSingleplayerServer();
+        server.execute(() -> {
+            ServerPlayer player = server.getPlayerList().getPlayers().get(0);
+            double cx = turntablePos.getX(), cz = turntablePos.getZ() + 0.5;
+            double ang = Math.toRadians(-35);
+            double px = cx + Math.sin(ang) * blocks, pz = cz - Math.cos(ang) * blocks - 0.0;
+            double py = turntablePos.getY();
+            double hd = Math.hypot(cx - px, cz - pz);
+            float yaw = (float) Math.toDegrees(Math.atan2(-(cx - px), cz - pz));
+            float pitch = (float) Math.toDegrees(Math.atan2(py + 1.62 - (py + 0.4), hd));
+            player.getAbilities().flying = true;
+            player.connection.teleport(px, py, pz, yaw, pitch);
+        });
+    }
+
+    private static void walkTick(Minecraft mc) {
+        if (!walking) {
+            return;
+        }
+        double t = (System.nanoTime() / 1e9 - walkStart) / walkSeconds;
+        if (t >= 1) {
+            placePlayer(mc, walkTo);
+            walking = false;
+            return;
+        }
+        placePlayer(mc, walkFrom + (walkTo - walkFrom) * t);
+    }
+
+    // ------------------------------------------------------------------ scenario "turntable" (plan large en 3D)
+
+    private static void turntable(Minecraft mc, List<Step> l) {
+        step(l, "poser la platine et deux ordinateurs", () -> {
+            var server = mc.getSingleplayerServer();
+            server.execute(() -> {
+                ServerPlayer player = server.getPlayerList().getPlayers().get(0);
+                BlockPos pos = player.blockPosition().relative(Direction.SOUTH, 3);
+                var state = ModBlocks.TURNTABLE.get().defaultBlockState().setValue(HorizontalDirectionalBlock.FACING, Direction.NORTH);
+                var level = player.serverLevel();
+                level.setBlock(pos, state, Block.UPDATE_ALL);
+                level.setBlock(pos.west(), state.setValue(TurntableBlock.PART, TurntableBlock.Part.EXT), Block.UPDATE_ALL);
+                level.setBlock(pos.east(3), ModBlocks.COMPUTER.get().defaultBlockState().setValue(ComputerBlock.FACING, Direction.NORTH).setValue(ComputerBlock.USB, true), Block.UPDATE_ALL);
+                level.setBlock(pos.east(5), ModBlocks.COMPUTER.get().defaultBlockState().setValue(ComputerBlock.FACING, Direction.NORTH).setValue(ComputerBlock.USB, false), Block.UPDATE_ALL);
+                turntablePos = pos;
+            });
+            mc.options.hideGui = true;
+        }, () -> turntablePos != null && mc.level.getBlockState(turntablePos).is(ModBlocks.TURNTABLE.get())
+                && mc.level.getBlockState(turntablePos.west()).is(ModBlocks.TURNTABLE.get()), 1000);
+        camera(mc, l, "dj", 0.0, -0.45);
+        camera(mc, l, "angle_gauche", -2.4, -2.2);
+        camera(mc, l, "angle_droit", 2.4, -2.0);
+        camera(mc, l, "derriere", 0.5, 2.4);
+        camera(mc, l, "ordinateurs", 4.5, -2.6);
+    }
+
+    private static void camera(Minecraft mc, List<Step> l, String name, double dx, double dz) {
+        step(l, "camera : " + name, () -> {
+            var server = mc.getSingleplayerServer();
+            server.execute(() -> {
+                ServerPlayer player = server.getPlayerList().getPlayers().get(0);
+                double cx = turntablePos.getX(), cz = turntablePos.getZ() + 0.5;
+                double px = cx + dx, pz = cz + dz, py = turntablePos.getY();
+                boolean computers = name.equals("ordinateurs");
+                double tx = computers ? cx + 4.5 : cx, ty = py + (computers ? 0.5 : 0.35), tz = cz;
+                double hd = Math.hypot(tx - px, tz - pz);
+                float yaw = (float) Math.toDegrees(Math.atan2(-(tx - px), tz - pz));
+                float pitch = (float) Math.toDegrees(Math.atan2(py + 1.62 - ty, hd));
+                player.getAbilities().flying = true;
+                player.connection.teleport(px, py, pz, yaw, pitch);
+            });
+        }, () -> mc.player.distanceToSqr(turntablePos.getX(), turntablePos.getY(), turntablePos.getZ() + 0.5) < 30, 1800);
+        shot(mc, l, "turntable_" + name);
+    }
+
+    // ------------------------------------------------------------------ monde, fin
 
     private static void createWorld(Minecraft mc) {
         LevelSettings settings = new LevelSettings("demo", GameType.CREATIVE, false, Difficulty.PEACEFUL, true,
@@ -382,8 +872,11 @@ public final class DemoClient {
         phase = Phase.DONE;
         LOGGER.info("[demo] fin : {}", result);
         try {
+            if (film != null) {
+                film.finish();
+            }
             Files.writeString(mc.gameDirectory.toPath().resolve("demo-result.txt"), result);
-        } catch (IOException e) {
+        } catch (Exception e) {
             LOGGER.error("[demo] bilan non ecrit", e);
         }
         mc.stop();

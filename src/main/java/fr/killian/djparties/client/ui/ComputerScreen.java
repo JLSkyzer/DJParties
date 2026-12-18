@@ -72,6 +72,10 @@ public class ComputerScreen extends AbstractContainerScreen<ComputerMenu> {
     @Override
     public void render(GuiGraphics g, int mx, int my, float partialTick) {
         layout.update(width, height);
+        if (System.currentTimeMillis() < movedUntil) {
+            mx = (int) movedX;
+            my = (int) movedY;
+        }
         mouseX = layout.toVirtualX(mx);
         mouseY = layout.toVirtualY(my);
         hits.clear();
@@ -369,6 +373,16 @@ public class ComputerScreen extends AbstractContainerScreen<ComputerMenu> {
     }
 
     // ------------------------------------------------------------------ entrees
+
+    private double movedX, movedY;
+    private long movedUntil;
+
+    @Override
+    public void mouseMoved(double sx, double sy) {
+        movedX = sx;
+        movedY = sy;
+        movedUntil = System.currentTimeMillis() + 250;
+    }
 
     @Override
     public boolean mouseClicked(double sx, double sy, int button) {
