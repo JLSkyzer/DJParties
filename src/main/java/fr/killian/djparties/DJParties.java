@@ -1,11 +1,15 @@
 package fr.killian.djparties;
 
+import fr.killian.djparties.net.ModNetwork;
+import fr.killian.djparties.registry.ModBlockEntities;
 import fr.killian.djparties.registry.ModBlocks;
 import fr.killian.djparties.registry.ModCreativeTabs;
 import fr.killian.djparties.registry.ModItems;
-import net.minecraftforge.fml.common.Mod;
-import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
+import fr.killian.djparties.registry.ModMenus;
 import net.minecraftforge.eventbus.api.IEventBus;
+import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.fml.event.lifecycle.FMLCommonSetupEvent;
+import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
 
 @Mod(DJParties.MOD_ID)
 public final class DJParties {
@@ -15,6 +19,9 @@ public final class DJParties {
         IEventBus bus = FMLJavaModLoadingContext.get().getModEventBus();
         ModBlocks.BLOCKS.register(bus);
         ModItems.ITEMS.register(bus);
+        ModBlockEntities.TYPES.register(bus);
+        ModMenus.TYPES.register(bus);
         ModCreativeTabs.TABS.register(bus);
+        bus.addListener((FMLCommonSetupEvent e) -> e.enqueueWork(ModNetwork::register));
     }
 }

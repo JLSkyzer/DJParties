@@ -1,0 +1,24 @@
+package fr.killian.djparties.client;
+
+import fr.killian.djparties.net.Packets;
+
+/** Reception cote client (appele uniquement sur le client). */
+public final class ClientHandlers {
+    public static void onLibrary(Packets.LibrarySync msg) {
+        ClientState.library = new ClientState.Library(msg.usbId(), msg.tracks(), msg.cues());
+    }
+
+    public static void onDownloadStatus(Packets.DownloadStatus msg) {
+        ClientState.status = new ClientState.Status(msg.key(), msg.error(), msg.done(), System.currentTimeMillis());
+    }
+
+    public static void onWave(Packets.WaveData msg) {
+        ClientState.WAVES.put(msg.trackId(), msg.peaks());
+    }
+
+    public static void onAudioChunk(Packets.AudioChunk msg) {
+        AudioCache.onChunk(msg);
+    }
+
+    private ClientHandlers() {}
+}

@@ -1,18 +1,34 @@
 {
   "variants": {
-    "facing=north": {
+    "facing=north,usb=false": {
       "model": "djparties:block/computer",
       "y": 0
     },
-    "facing=east": {
+    "facing=north,usb=true": {
+      "model": "djparties:block/computer",
+      "y": 0
+    },
+    "facing=east,usb=false": {
       "model": "djparties:block/computer",
       "y": 90
     },
-    "facing=south": {
+    "facing=east,usb=true": {
+      "model": "djparties:block/computer",
+      "y": 90
+    },
+    "facing=south,usb=false": {
       "model": "djparties:block/computer",
       "y": 180
     },
-    "facing=west": {
+    "facing=south,usb=true": {
+      "model": "djparties:block/computer",
+      "y": 180
+    },
+    "facing=west,usb=false": {
+      "model": "djparties:block/computer",
+      "y": 270
+    },
+    "facing=west,usb=true": {
       "model": "djparties:block/computer",
       "y": 270
     }

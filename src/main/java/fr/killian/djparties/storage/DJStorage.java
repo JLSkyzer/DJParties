@@ -1,6 +1,7 @@
 package fr.killian.djparties.storage;
 
 import fr.killian.djparties.DJParties;
+import fr.killian.djparties.server.DownloadService;
 import java.nio.file.Path;
 import java.util.Map;
 import java.util.UUID;
@@ -11,6 +12,7 @@ import net.minecraftforge.event.server.ServerStartingEvent;
 import net.minecraftforge.event.server.ServerStoppedEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.fml.loading.FMLPaths;
 
 /** Point d'acces serveur : {@code <monde>/djparties/usb/<usbId>/} et {@code <monde>/djparties/cues/<uuidJoueur>/}. */
 @Mod.EventBusSubscriber(modid = DJParties.MOD_ID)
@@ -22,10 +24,12 @@ public final class DJStorage {
     @SubscribeEvent
     public static void onServerStarting(ServerStartingEvent event) {
         open(event.getServer());
+        DownloadService.init(FMLPaths.GAMEDIR.get());
     }
 
     @SubscribeEvent
     public static void onServerStopped(ServerStoppedEvent event) {
+        DownloadService.shutdown();
         root = null;
         cues = null;
         LIBRARIES.clear();

@@ -14,6 +14,10 @@ sourceSets {
     devcontent
 }
 
+configurations {
+    devcontentImplementation.extendsFrom implementation
+}
+
 minecraft {
     mappings channel: 'official', version: minecraft_version
     copyIdeResources = true
@@ -27,7 +31,15 @@ minecraft {
                 }
             }
         }
-        client { workingDirectory project.file('run/client') }
+        client {
+            workingDirectory project.file('run/client')
+            // `-Pdemo=computer` : le client joue tout seul un scenario, prend des captures (run/client/shots) puis se ferme.
+            // Voir fr.killian.djparties.dev.DemoClient (devcontent, jamais livre).
+            if (project.hasProperty('demo')) {
+                property 'djparties.demo', project.property('demo')
+                args '--width', '1920', '--height', '1080'
+            }
+        }
         server {
             workingDirectory project.file('run/server')
             args '--nogui'
@@ -41,6 +53,7 @@ minecraft {
 }
 
 dependencies {
+    devcontentImplementation sourceSets.main.output
     minecraft "net.minecraftforge:forge:${minecraft_version}-${forge_version}"
     testImplementation 'org.junit.jupiter:junit-jupiter:5.10.2'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.10.2'

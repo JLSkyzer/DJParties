@@ -1,0 +1,25 @@
+package fr.killian.djparties.client;
+
+import fr.killian.djparties.storage.TrackInfo;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+
+/** Ce que le client sait de la bibliotheque ouverte. Ecrit par les paquets (fil principal), lu par les ecrans. */
+public final class ClientState {
+    public record Library(UUID usbId, List<TrackInfo> tracks, Map<String, long[]> cues) {}
+
+    public record Status(String key, boolean error, boolean done, long atMillis) {}
+
+    public static volatile Library library;
+    public static volatile Status status;
+    public static final Map<String, byte[]> WAVES = new ConcurrentHashMap<>();
+
+    public static void reset() {
+        library = null;
+        status = null;
+    }
+
+    private ClientState() {}
+}
