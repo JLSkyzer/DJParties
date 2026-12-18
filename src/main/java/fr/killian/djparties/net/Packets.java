@@ -1,11 +1,14 @@
 package fr.killian.djparties.net;
 
+import fr.killian.djparties.dj.DeckState;
+import fr.killian.djparties.dj.MixState;
 import fr.killian.djparties.storage.TrackInfo;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import net.minecraft.core.BlockPos;
 import net.minecraft.network.FriendlyByteBuf;
 
 /** Les paquets du mod. Client vers serveur : jamais un identifiant de cle, le serveur le relit dans le menu ouvert. */
@@ -78,14 +81,108 @@ public final class Packets {
         }
     }
 
-    public record RequestAudio(String trackId) {
+    /** Demande d'une piste. {@code pos} = platine pres de laquelle on se trouve (auditeur), ou null depuis un menu ouvert. */
+    public record RequestAudio(String trackId, BlockPos pos) {
         void encode(FriendlyByteBuf buf) {
             buf.writeUtf(trackId, 40);
+            buf.writeBoolean(pos != null);
+            if (pos != null) {
+                buf.writeBlockPos(pos);
+            }
         }
 
         static RequestAudio decode(FriendlyByteBuf buf) {
-            return new RequestAudio(buf.readUtf(40));
+            String id = buf.readUtf(40);
+            return new RequestAudio(id, buf.readBoolean() ? buf.readBlockPos() : null);
         }
+    }
+
+    /** Le DJ envoie l'etat de sa platine. */
+    public record MixUpdate(MixState state) {
+        void encode(FriendlyByteBuf buf) {
+            writeMix(buf, state);
+        }
+
+        static MixUpdate decode(FriendlyByteBuf buf) {
+            return new MixUpdate(readMix(buf));
+        }
+    }
+
+    /** Le serveur diffuse l'etat d'une platine aux joueurs proches. */
+    public record MixSync(BlockPos pos, MixState state) {
+        void encode(FriendlyByteBuf buf) {
+            buf.writeBlockPos(pos);
+            writeMix(buf, state);
+        }
+
+        static MixSync decode(FriendlyByteBuf buf) {
+            return new MixSync(buf.readBlockPos(), readMix(buf));
+        }
+    }
+
+    static void writeDeck(FriendlyByteBuf buf, DeckState d) {
+        buf.writeUtf(d.trackId, 40);
+        buf.writeLong(d.durationMs);
+        buf.writeDouble(d.bpm);
+        buf.writeBoolean(d.playing);
+        buf.writeLong(d.positionMs);
+        buf.writeInt(d.seekSerial);
+        buf.writeFloat(d.tempo);
+        buf.writeFloat(d.gain);
+        buf.writeFloat(d.low);
+        buf.writeFloat(d.mid);
+        buf.writeFloat(d.high);
+        buf.writeFloat(d.filter);
+        buf.writeBoolean(d.loop);
+        buf.writeLong(d.loopStartMs);
+        buf.writeLong(d.loopEndMs);
+        buf.writeFloat(d.echo);
+        buf.writeFloat(d.reverb);
+        buf.writeFloat(d.flanger);
+    }
+
+    static void readDeck(FriendlyByteBuf buf, DeckState d) {
+        d.trackId = buf.readUtf(40);
+        d.durationMs = buf.readLong();
+        d.bpm = buf.readDouble();
+        d.playing = buf.readBoolean();
+        d.positionMs = buf.readLong();
+        d.seekSerial = buf.readInt();
+        d.tempo = buf.readFloat();
+        d.gain = buf.readFloat();
+        d.low = buf.readFloat();
+        d.mid = buf.readFloat();
+        d.high = buf.readFloat();
+        d.filter = buf.readFloat();
+        d.loop = buf.readBoolean();
+        d.loopStartMs = buf.readLong();
+        d.loopEndMs = buf.readLong();
+        d.echo = buf.readFloat();
+        d.reverb = buf.readFloat();
+        d.flanger = buf.readFloat();
+    }
+
+    static void writeMix(FriendlyByteBuf buf, MixState m) {
+        buf.writeBoolean(m.usbId != null);
+        if (m.usbId != null) {
+            buf.writeUUID(m.usbId);
+        }
+        buf.writeFloat(m.crossfader);
+        buf.writeFloat(m.master);
+        buf.writeVarInt(m.radius);
+        writeDeck(buf, m.a);
+        writeDeck(buf, m.b);
+    }
+
+    static MixState readMix(FriendlyByteBuf buf) {
+        MixState m = new MixState();
+        m.usbId = buf.readBoolean() ? buf.readUUID() : null;
+        m.crossfader = buf.readFloat();
+        m.master = buf.readFloat();
+        m.radius = buf.readVarInt();
+        readDeck(buf, m.a);
+        readDeck(buf, m.b);
+        return m;
     }
 
     // ---------- serveur -> client ----------

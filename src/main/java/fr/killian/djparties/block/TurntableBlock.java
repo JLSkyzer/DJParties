@@ -1,6 +1,24 @@
 package fr.killian.djparties.block;
 
+import fr.killian.djparties.block.entity.TurntableBlockEntity;
+import fr.killian.djparties.item.UsbStickItem;
+import fr.killian.djparties.menu.TurntableMenu;
+import fr.killian.djparties.registry.ModBlockEntities;
 import fr.killian.djparties.registry.ModItems;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.Containers;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.SimpleMenuProvider;
+import net.minecraft.world.level.block.EntityBlock;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.entity.BlockEntityTicker;
+import net.minecraft.world.level.block.entity.BlockEntityType;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraftforge.network.NetworkHooks;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.util.StringRepresentable;
@@ -28,7 +46,7 @@ import net.minecraft.world.phys.shapes.VoxelShape;
  * Platine de DJ : deux blocs cote a cote (32 x 16 unites). La moitie MAIN (a gauche, vue du DJ) porte la logique ;
  * la moitie EXT (a droite) n'est qu'un prolongement. Casser l'une retire l'autre.
  */
-public class TurntableBlock extends HorizontalDirectionalBlock {
+public class TurntableBlock extends HorizontalDirectionalBlock implements EntityBlock {
     public enum Part implements StringRepresentable {
         MAIN("main"), EXT("ext");
 
@@ -86,6 +104,72 @@ public class TurntableBlock extends HorizontalDirectionalBlock {
         if (!level.isClientSide) {
             level.setBlock(pos.relative(towardsOther(state)), state.setValue(PART, Part.EXT), Block.UPDATE_ALL);
         }
+    }
+
+    @Override
+    public BlockEntity newBlockEntity(BlockPos pos, BlockState state) {
+        return state.getValue(PART) == Part.MAIN ? new TurntableBlockEntity(pos, state) : null;
+    }
+
+    @Override
+    public <T extends BlockEntity> BlockEntityTicker<T> getTicker(Level level, BlockState state, BlockEntityType<T> type) {
+        if (level.isClientSide || state.getValue(PART) != Part.MAIN || type != ModBlockEntities.TURNTABLE.get()) {
+            return null;
+        }
+        return (lvl, pos, st, be) -> TurntableBlockEntity.serverTick(lvl, pos, st, (TurntableBlockEntity) be);
+    }
+
+    @Override
+    public InteractionResult use(BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand,
+                                 BlockHitResult hit) {
+        if (level.isClientSide) {
+            return InteractionResult.SUCCESS;
+        }
+        BlockPos main = mainPos(state, pos);
+        if (!(level.getBlockEntity(main) instanceof TurntableBlockEntity turntable)) {
+            return InteractionResult.PASS;
+        }
+        ItemStack held = player.getItemInHand(hand);
+        if (held.getItem() instanceof UsbStickItem && !turntable.hasUsb()) {
+            ItemStack one = held.split(1);
+            UsbStickItem.getOrCreateId(one);
+            turntable.insert(one);
+            level.playSound(null, pos, SoundEvents.UI_BUTTON_CLICK.get(), SoundSource.BLOCKS, 0.8F, 1.4F);
+            return InteractionResult.CONSUME;
+        }
+        if (!turntable.hasUsb()) {
+            player.displayClientMessage(Component.translatable("djparties.turntable.no_usb"), true);
+            return InteractionResult.CONSUME;
+        }
+        if (!turntable.claim(player.getUUID())) {
+            player.displayClientMessage(Component.translatable("djparties.turntable.busy"), true);
+            return InteractionResult.CONSUME;
+        }
+        NetworkHooks.openScreen((ServerPlayer) player,
+                new SimpleMenuProvider((id, inv, p) -> new TurntableMenu(id, inv, main),
+                        Component.translatable("block.djparties.turntable")), main);
+        return InteractionResult.CONSUME;
+    }
+
+    /** Rend la cle au joueur depuis l'ecran de la platine. */
+    public static void ejectTo(Level level, BlockPos main, Player player) {
+        if (level.getBlockEntity(main) instanceof TurntableBlockEntity turntable && turntable.hasUsb()) {
+            ItemStack usb = turntable.eject();
+            if (!player.getInventory().add(usb)) {
+                player.drop(usb, false);
+            }
+            level.playSound(null, main, SoundEvents.UI_BUTTON_CLICK.get(), SoundSource.BLOCKS, 0.8F, 0.9F);
+        }
+    }
+
+    @Override
+    @SuppressWarnings("deprecation")
+    public void onRemove(BlockState state, Level level, BlockPos pos, BlockState newState, boolean moved) {
+        if (!state.is(newState.getBlock()) && state.getValue(PART) == Part.MAIN
+                && level.getBlockEntity(pos) instanceof TurntableBlockEntity turntable && turntable.hasUsb()) {
+            Containers.dropItemStack(level, pos.getX(), pos.getY(), pos.getZ(), turntable.eject());
+        }
+        super.onRemove(state, level, pos, newState, moved);
     }
 
     /** Si l'autre moitie disparait, celle-ci disparait aussi (sans rien lacher : une seule platine rendue). */

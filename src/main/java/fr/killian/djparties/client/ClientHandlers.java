@@ -12,6 +12,10 @@ public final class ClientHandlers {
         ClientState.status = new ClientState.Status(msg.key(), msg.error(), msg.done(), System.currentTimeMillis());
     }
 
+    public static void onMixSync(Packets.MixSync msg) {
+        fr.killian.djparties.client.audio.ClientTurntables.onSync(msg.pos(), msg.state());
+    }
+
     public static void onWave(Packets.WaveData msg) {
         ClientState.WAVES.put(msg.trackId(), msg.peaks());
     }

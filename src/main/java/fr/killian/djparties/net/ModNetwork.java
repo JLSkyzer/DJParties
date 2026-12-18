@@ -39,6 +39,13 @@ public final class ModNetwork {
                 .encoder(RequestAudio::encode).decoder(RequestAudio::decode)
                 .consumerMainThread(ServerHandlers::onRequestAudio).add();
 
+        CHANNEL.messageBuilder(MixUpdate.class, id++, NetworkDirection.PLAY_TO_SERVER)
+                .encoder(MixUpdate::encode).decoder(MixUpdate::decode)
+                .consumerMainThread(ServerHandlers::onMixUpdate).add();
+        CHANNEL.messageBuilder(MixSync.class, id++, NetworkDirection.PLAY_TO_CLIENT)
+                .encoder(MixSync::encode).decoder(MixSync::decode)
+                .consumerMainThread((m, c) -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> ClientHandlers.onMixSync(m))).add();
+
         CHANNEL.messageBuilder(LibrarySync.class, id++, NetworkDirection.PLAY_TO_CLIENT)
                 .encoder(LibrarySync::encode).decoder(LibrarySync::decode)
                 .consumerMainThread((m, c) -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> ClientHandlers.onLibrary(m))).add();

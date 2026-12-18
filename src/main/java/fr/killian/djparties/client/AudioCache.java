@@ -9,9 +9,7 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.Comparator;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.Map;
-import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import net.minecraftforge.fml.loading.FMLPaths;
@@ -28,7 +26,8 @@ public final class AudioCache {
     private static final int MAX_CHUNKS = 800;
 
     private static final Map<String, byte[][]> PARTIAL = new HashMap<>();
-    private static final Set<String> REQUESTED = new HashSet<>();
+    private static final Map<String, Long> REQUESTED = new HashMap<>();
+    private static final long RETRY_MS = 15_000;
     private static volatile int version;
 
     public static Path file(String trackId) {
@@ -47,10 +46,30 @@ public final class AudioCache {
         return version;
     }
 
+    private static boolean shouldRequest(String trackId) {
+        if (has(trackId)) {
+            return false;
+        }
+        long now = System.currentTimeMillis();
+        Long last = REQUESTED.get(trackId);
+        if (last != null && now - last < RETRY_MS) {
+            return false;
+        }
+        REQUESTED.put(trackId, now);
+        return true;
+    }
+
     /** Demande la piste au serveur (depuis un menu ouvert) si on ne l'a pas deja et qu'elle n'est pas deja demandee. */
     public static void request(String trackId) {
-        if (!has(trackId) && REQUESTED.add(trackId)) {
-            ModNetwork.CHANNEL.sendToServer(new Packets.RequestAudio(trackId));
+        if (shouldRequest(trackId)) {
+            ModNetwork.CHANNEL.sendToServer(new Packets.RequestAudio(trackId, null));
+        }
+    }
+
+    /** Auditeur : demande une piste chargee sur la platine {@code pos}. */
+    public static void requestNear(String trackId, net.minecraft.core.BlockPos pos) {
+        if (shouldRequest(trackId)) {
+            ModNetwork.CHANNEL.sendToServer(new Packets.RequestAudio(trackId, pos));
         }
     }
 
