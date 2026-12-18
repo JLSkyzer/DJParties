@@ -1,0 +1,161 @@
+package fr.killian.djparties.download;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.Locale;
+
+/**
+ * Trouve (ou installe) les deux programmes externes.
+ * <ul>
+ *   <li>yt-dlp : dossier du mod, sinon PATH, sinon telecharge depuis les versions officielles de GitHub.
+ *       Mis a jour (yt-dlp -U) s'il a plus de 7 jours, car il casse des que les sites changent.</li>
+ *   <li>ffmpeg : dossier du mod, sinon PATH. Pas de telechargement automatique (archive de ~100 Mo).</li>
+ * </ul>
+ */
+public final class ToolLocator {
+    public record Tools(Path ytDlp, Path ffmpeg) {}
+
+    private static final Duration UPDATE_AFTER = Duration.ofDays(7);
+    private static final String BASE_URL = "https://github.com/yt-dlp/yt-dlp/releases/latest/download/";
+
+    private final Path toolsDir;
+    private Tools cached;
+
+    public ToolLocator(Path toolsDir) {
+        this.toolsDir = toolsDir;
+    }
+
+    public synchronized Tools ensure() throws DownloadException {
+        if (cached != null && Files.isRegularFile(cached.ytDlp()) && Files.isRegularFile(cached.ffmpeg())) {
+            return cached;
+        }
+        Path ffmpeg = find("ffmpeg");
+        if (ffmpeg == null) {
+            throw new DownloadException(DownloadException.TOOL_MISSING, "ffmpeg introuvable (dossier " + toolsDir + " ou PATH)");
+        }
+        Path ytDlp = find("yt-dlp");
+        if (ytDlp == null) {
+            ytDlp = install();
+        } else if (ytDlp.startsWith(toolsDir) && isOlderThan(ytDlp, UPDATE_AFTER)) {
+            updateYtDlp(ytDlp);
+        }
+        cached = new Tools(ytDlp, ffmpeg);
+        return cached;
+    }
+
+    /** Appele apres un echec de yt-dlp : un site qui a change se corrige souvent par une mise a jour. */
+    public synchronized boolean updateAfterFailure() {
+        if (cached == null || !cached.ytDlp().startsWith(toolsDir)) {
+            return false;
+        }
+        try {
+            updateYtDlp(cached.ytDlp());
+            return true;
+        } catch (DownloadException e) {
+            return false;
+        }
+    }
+
+    private void updateYtDlp(Path ytDlp) throws DownloadException {
+        ProcessRunner.run(List.of(ytDlp.toString(), "-U"), Duration.ofMinutes(2), 1 << 16);
+        try {
+            Files.setLastModifiedTime(ytDlp, java.nio.file.attribute.FileTime.from(Instant.now()));
+        } catch (IOException ignored) {
+            // l'horodatage sert seulement a ne pas remettre a jour a chaque lancement
+        }
+    }
+
+    private static boolean isOlderThan(Path file, Duration age) {
+        try {
+            return Files.getLastModifiedTime(file).toInstant().isBefore(Instant.now().minus(age));
+        } catch (IOException e) {
+            return false;
+        }
+    }
+
+    private Path find(String name) {
+        List<String> names = isWindows() ? List.of(name + ".exe") : List.of(name);
+        for (String n : names) {
+            Path local = toolsDir.resolve(n);
+            if (Files.isRegularFile(local)) {
+                return local;
+            }
+        }
+        String path = System.getenv("PATH");
+        if (path != null) {
+            for (String dir : path.split(java.io.File.pathSeparator)) {
+                for (String n : names) {
+                    try {
+                        Path candidate = Path.of(dir.trim()).resolve(n);
+                        if (Files.isRegularFile(candidate)) {
+                            return candidate;
+                        }
+                    } catch (RuntimeException ignored) {
+                        // entree de PATH invalide
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
+    private Path install() throws DownloadException {
+        String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
+        String arch = System.getProperty("os.arch", "").toLowerCase(Locale.ROOT);
+        String asset;
+        if (os.contains("win")) {
+            asset = "yt-dlp.exe";
+        } else if (os.contains("mac")) {
+            asset = "yt-dlp_macos";
+        } else {
+            asset = arch.contains("aarch64") || arch.contains("arm64") ? "yt-dlp_linux_aarch64" : "yt-dlp_linux";
+        }
+        Path target = toolsDir.resolve(isWindows() ? "yt-dlp.exe" : "yt-dlp");
+        Path tmp = toolsDir.resolve(target.getFileName() + ".download");
+        try {
+            Files.createDirectories(toolsDir);
+            HttpClient client = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NORMAL)
+                    .connectTimeout(Duration.ofSeconds(20)).build();
+            HttpResponse<InputStream> response = client.send(
+                    HttpRequest.newBuilder(URI.create(BASE_URL + asset)).timeout(Duration.ofMinutes(5)).build(),
+                    HttpResponse.BodyHandlers.ofInputStream());
+            if (response.statusCode() != 200) {
+                throw new DownloadException(DownloadException.TOOL_MISSING, "yt-dlp : HTTP " + response.statusCode());
+            }
+            try (InputStream in = response.body()) {
+                Files.copy(in, tmp, StandardCopyOption.REPLACE_EXISTING);
+            }
+            if (Files.size(tmp) < 1_000_000) {
+                throw new DownloadException(DownloadException.TOOL_MISSING, "yt-dlp : fichier trop petit");
+            }
+            Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING);
+            target.toFile().setExecutable(true);
+            return target;
+        } catch (IOException e) {
+            throw new DownloadException(DownloadException.TOOL_MISSING, "installation de yt-dlp", e);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new DownloadException(DownloadException.TOOL_MISSING, "interrompu", e);
+        } finally {
+            try {
+                Files.deleteIfExists(tmp);
+            } catch (IOException ignored) {
+                // nettoyage au mieux
+            }
+        }
+    }
+
+    private static boolean isWindows() {
+        return System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win");
+    }
+}
