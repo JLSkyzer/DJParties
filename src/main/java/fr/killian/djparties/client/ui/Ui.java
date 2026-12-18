@@ -1,6 +1,14 @@
 package fr.killian.djparties.client.ui;
 
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.BufferBuilder;
+import com.mojang.blaze3d.vertex.BufferUploader;
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import com.mojang.blaze3d.vertex.Tesselator;
+import com.mojang.blaze3d.vertex.VertexFormat;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.GameRenderer;
+import org.joml.Matrix4f;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.Style;
@@ -129,6 +137,102 @@ public final class Ui {
         int gr = Math.round(((a >> 8) & 255) * (1 - t) + ((b >> 8) & 255) * t);
         int bl = Math.round((a & 255) * (1 - t) + (b & 255) * t);
         return 0xFF000000 | r << 16 | gr << 8 | bl;
+    }
+
+    // ------------------------------------------------------------------ formes tracees directement (sans fill() par pixel)
+
+    private static BufferBuilder begin(VertexFormat.Mode mode) {
+        RenderSystem.setShader(GameRenderer::getPositionColorShader);
+        RenderSystem.enableBlend();
+        RenderSystem.defaultBlendFunc();
+        RenderSystem.disableCull();
+        BufferBuilder b = Tesselator.getInstance().getBuilder();
+        b.begin(mode, DefaultVertexFormat.POSITION_COLOR);
+        return b;
+    }
+
+    private static void finish(BufferBuilder b) {
+        BufferUploader.drawWithShader(b.end());
+        RenderSystem.enableCull();
+    }
+
+    private static void vertex(BufferBuilder b, Matrix4f m, float x, float y, int c) {
+        b.vertex(m, x, y, 0).color((c >> 16) & 255, (c >> 8) & 255, c & 255, (c >>> 24) & 255).endVertex();
+    }
+
+    private static int segments(float r) {
+        return Math.max(24, Math.min(120, (int) (r * 0.9f)));
+    }
+
+    public static void disc(GuiGraphics g, float cx, float cy, float r, int color) {
+        g.flush();
+        Matrix4f m = g.pose().last().pose();
+        BufferBuilder b = begin(VertexFormat.Mode.TRIANGLE_FAN);
+        vertex(b, m, cx, cy, color);
+        int n = segments(r);
+        for (int i = 0; i <= n; i++) {
+            double a = 2 * Math.PI * i / n;
+            vertex(b, m, cx + (float) Math.cos(a) * r, cy + (float) Math.sin(a) * r, color);
+        }
+        finish(b);
+    }
+
+    /** Portion de couronne entre deux rayons, de a0 a a1 (radians, 0 = droite, sens des aiguilles d'une montre a l'ecran). */
+    public static void arc(GuiGraphics g, float cx, float cy, float rIn, float rOut, double a0, double a1, int color) {
+        g.flush();
+        Matrix4f m = g.pose().last().pose();
+        BufferBuilder b = begin(VertexFormat.Mode.TRIANGLE_STRIP);
+        int n = Math.max(2, (int) (segments(rOut) * Math.abs(a1 - a0) / (2 * Math.PI)) + 1);
+        for (int i = 0; i <= n; i++) {
+            double a = a0 + (a1 - a0) * i / n;
+            float c = (float) Math.cos(a), s = (float) Math.sin(a);
+            vertex(b, m, cx + c * rOut, cy + s * rOut, color);
+            vertex(b, m, cx + c * rIn, cy + s * rIn, color);
+        }
+        finish(b);
+    }
+
+    public static void triangle(GuiGraphics g, float x1, float y1, float x2, float y2, float x3, float y3, int color) {
+        g.flush();
+        Matrix4f m = g.pose().last().pose();
+        BufferBuilder b = begin(VertexFormat.Mode.TRIANGLES);
+        vertex(b, m, x1, y1, color);
+        vertex(b, m, x2, y2, color);
+        vertex(b, m, x3, y3, color);
+        finish(b);
+    }
+
+    public static void ring(GuiGraphics g, float cx, float cy, float rIn, float rOut, int color) {
+        arc(g, cx, cy, rIn, rOut, 0, 2 * Math.PI, color);
+    }
+
+    /** Lot de rectangles de couleurs differentes dessines en un seul envoi (formes d'onde, vu-metres). */
+    public static final class RectBatch {
+        private final java.util.ArrayList<float[]> rects = new java.util.ArrayList<>();
+        private final java.util.ArrayList<Integer> colors = new java.util.ArrayList<>();
+
+        public void add(float x, float y, float w, float h, int color) {
+            rects.add(new float[]{x, y, w, h});
+            colors.add(color);
+        }
+
+        public void draw(GuiGraphics g) {
+            if (rects.isEmpty()) {
+                return;
+            }
+            g.flush();
+            Matrix4f m = g.pose().last().pose();
+            BufferBuilder b = begin(VertexFormat.Mode.QUADS);
+            for (int i = 0; i < rects.size(); i++) {
+                float[] r = rects.get(i);
+                int c = colors.get(i);
+                vertex(b, m, r[0], r[1], c);
+                vertex(b, m, r[0], r[1] + r[3], c);
+                vertex(b, m, r[0] + r[2], r[1] + r[3], c);
+                vertex(b, m, r[0] + r[2], r[1], c);
+            }
+            finish(b);
+        }
     }
 
     private Ui() {}

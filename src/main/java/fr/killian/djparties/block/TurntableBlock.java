@@ -148,6 +148,7 @@ public class TurntableBlock extends HorizontalDirectionalBlock implements Entity
         NetworkHooks.openScreen((ServerPlayer) player,
                 new SimpleMenuProvider((id, inv, p) -> new TurntableMenu(id, inv, main),
                         Component.translatable("block.djparties.turntable")), main);
+        turntable.sendStateTo((ServerPlayer) player);
         return InteractionResult.CONSUME;
     }
 

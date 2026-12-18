@@ -234,6 +234,55 @@ class DspTest {
     }
 
     @Test
+    void scratchFollowsTheHandBackwardsEvenWhenPaused() {
+        PcmTrack t = tone(440, 20, 0.3);
+        MixerCore core = new MixerCore();
+        MixState s = new MixState();
+        s.a.trackId = "x";
+        s.a.durationMs = t.durationMs();
+        s.a.playing = false;
+        s.a.scratch = true;
+        s.a.scratchRate = -1f;
+        s.a.positionMs = 5000;
+        s.a.seekSerial = 1;
+        core.voice(0).setTrack("x", t);
+        core.setState(s);
+        float[] out = new float[2 * 4410];
+        double energy = 0;
+        for (int b = 0; b < 10; b++) {
+            core.render(out, 4410, 1f);
+            energy += rms(out, 0, out.length);
+        }
+        assertEquals(4000, core.voice(0).positionMs(), 30, "recule d'une seconde");
+        assertTrue(energy > 1.0, "on entend le scratch");
+    }
+
+    @Test
+    void vinylBrakeStopsSmoothlyAfterPause() {
+        PcmTrack t = tone(440, 20, 0.3);
+        MixerCore core = new MixerCore();
+        MixState s = new MixState();
+        s.a.trackId = "x";
+        s.a.durationMs = t.durationMs();
+        s.a.playing = true;
+        core.voice(0).setTrack("x", t);
+        core.setState(s);
+        float[] out = new float[2 * 4410];
+        core.render(out, 4410, 1f);
+        s.a.playing = false;
+        core.render(out, 4410, 1f);
+        long afterBrake = core.voice(0).positionMs();
+        assertTrue(afterBrake > 100 && afterBrake < 200, "le plateau glisse un peu : " + afterBrake);
+        for (int b = 0; b < 6; b++) {
+            core.render(out, 4410, 1f);   // 0,6 s : le frein (constante de 70 ms) a fini
+        }
+        long later = core.voice(0).positionMs();
+        core.render(out, 4410, 1f);
+        assertEquals(later, core.voice(0).positionMs(), "ensuite il est arrete");
+        assertTrue(later < 260, "le plateau n'a pas continue indefiniment : " + later);
+    }
+
+    @Test
     void softClipNeverExceedsOne() {
         for (float x = -50; x <= 50; x += 0.37f) {
             assertTrue(Math.abs(MixerCore.softClip(x)) <= 1.0f);

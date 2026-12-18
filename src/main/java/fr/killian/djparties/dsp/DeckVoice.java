@@ -20,6 +20,9 @@ public final class DeckVoice {
     private double pos;
     private int seenSerial = Integer.MIN_VALUE;
     private float smoothGain;
+    /** Vitesse de lecture courante (images de piste par image de sortie), lissee pour eviter les claquements. */
+    private double curRate;
+    private boolean rateInit;
     private volatile float peak;
     private volatile boolean endedFlag;
 
@@ -95,9 +98,7 @@ public final class DeckVoice {
                 seenSerial = s.seekSerial;
                 pos = Math.max(0, Math.min(track.frames - 1, s.positionMs * track.sampleRate / 1000.0));
             }
-            if (playing) {
-                readInto(s, l, r, n);
-            }
+            readInto(s, playing, l, r, n);
         }
         eq.set(s.low, s.mid, s.high);
         eq.process(l, r, n);
@@ -120,27 +121,46 @@ public final class DeckVoice {
         peak = pk;
     }
 
-    private void readInto(DeckState s, float[] l, float[] r, int n) {
-        double rate = (double) track.sampleRate / outRate * s.tempo;
+    private void readInto(DeckState s, boolean playing, float[] l, float[] r, int n) {
+        double base = (double) track.sampleRate / outRate;
+        boolean active = playing || s.scratch;
+        double target = s.scratch ? base * s.scratchRate : playing ? base * s.tempo : 0;
+        if (!rateInit) {
+            curRate = target;
+            rateInit = true;
+        }
+        if (!active && Math.abs(curRate) < base * 0.005) {
+            curRate = 0;
+            return;
+        }
+        // Constante de temps : 12 ms pour suivre la main ou un changement de tempo, 70 ms pour le frein du vinyle a l'arret.
+        double k = 1 - Math.exp(-1.0 / ((active ? 0.012 : 0.07) * outRate));
         short[] d = track.data;
         double loopStart = s.loopStartMs * track.sampleRate / 1000.0;
         double loopEnd = s.loopEndMs * track.sampleRate / 1000.0;
-        boolean looping = s.loop && loopEnd - loopStart > 64;
+        boolean looping = s.loop && loopEnd - loopStart > 64 && !s.scratch;
         double last = track.frames - 2;
         for (int i = 0; i < n; i++) {
+            curRate += (target - curRate) * k;
             if (looping && pos >= loopEnd) {
                 pos = loopStart + (pos - loopEnd);
             }
             if (pos >= last) {
                 endedFlag = true;
+                pos = last;
+                curRate = 0;
                 return;
+            }
+            if (pos < 0) {
+                pos = 0;
+                curRate = Math.max(0, curRate);
             }
             int i0 = (int) pos;
             float f = (float) (pos - i0);
-            int k = i0 * 2;
-            l[i] = (d[k] * (1 - f) + d[k + 2] * f) / 32768f;
-            r[i] = (d[k + 1] * (1 - f) + d[k + 3] * f) / 32768f;
-            pos += rate;
+            int kk = i0 * 2;
+            l[i] = (d[kk] * (1 - f) + d[kk + 2] * f) / 32768f;
+            r[i] = (d[kk + 1] * (1 - f) + d[kk + 3] * f) / 32768f;
+            pos += curRate;
         }
     }
 

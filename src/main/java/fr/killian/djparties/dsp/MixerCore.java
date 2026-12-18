@@ -34,7 +34,7 @@ public final class MixerCore {
         }
         for (int i = 0; i < 2; i++) {
             var deck = s.deck(i);
-            voices[i].render(deck, deck.playing && deck.hasTrack(), tmpL[i], tmpR[i], frames, (float) (deck.bpm * deck.tempo));
+            voices[i].render(deck, deck.hasTrack() && (deck.playing || deck.scratch), tmpL[i], tmpR[i], frames, (float) (deck.bpm * deck.tempo));
         }
         float ga = s.crossGain(0), gb = s.crossGain(1);
         float target = s.master * listenerGain;

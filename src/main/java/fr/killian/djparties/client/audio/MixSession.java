@@ -29,7 +29,7 @@ public final class MixSession {
     private final CompletableFuture<PcmTrack>[] loading = new CompletableFuture[2];
     private final String[] wantedTrack = {"", ""};
     private final int[] bump = new int[2];
-    private final boolean local;
+    private volatile boolean local;
     private volatile float listenerGain;
     private volatile float volume = 1f;
     private volatile boolean running = true;
@@ -94,7 +94,7 @@ public final class MixSession {
                     voice.queueTrack("", null);
                     loading[i] = null;
                 } else {
-                    AudioCache.requestNear(d.trackId, pos);
+                    request(d.trackId);
                 }
             }
             // Un auditeur recale sa lecture sur le serveur des que l'ecart depasse 250 ms (le DJ, lui, est la reference).
@@ -136,9 +136,24 @@ public final class MixSession {
                     problem = "decodage";
                 }
             } else if (f == null) {
-                AudioCache.requestNear(want, pos);
+                request(want);
             }
         }
+    }
+
+    /** Le DJ passe par son menu ouvert ; un auditeur, par la platine proche. */
+    private void request(String trackId) {
+        if (local) {
+            AudioCache.request(trackId);
+        } else {
+            AudioCache.requestNear(trackId, pos);
+        }
+    }
+
+    /** Le DJ ferme son ecran : la session continue comme celle d'un auditeur (et s'eteindra si le serveur n'envoie plus rien). */
+    public void demote() {
+        local = false;
+        lastSyncMs = System.currentTimeMillis();
     }
 
     public void close() {

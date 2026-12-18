@@ -1,0 +1,953 @@
+package fr.killian.djparties.client.ui;
+
+import fr.killian.djparties.client.AudioCache;
+import fr.killian.djparties.client.ClientState;
+import fr.killian.djparties.client.audio.ClientTurntables;
+import fr.killian.djparties.client.audio.MixSession;
+import fr.killian.djparties.dj.DeckState;
+import fr.killian.djparties.dj.MixState;
+import fr.killian.djparties.dsp.DeckVoice;
+import fr.killian.djparties.menu.TurntableMenu;
+import fr.killian.djparties.net.ModNetwork;
+import fr.killian.djparties.net.Packets;
+import fr.killian.djparties.storage.TrackInfo;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.function.Consumer;
+import java.util.function.DoubleConsumer;
+import java.util.function.Supplier;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.resources.language.I18n;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.entity.player.Inventory;
+import org.lwjgl.glfw.GLFW;
+
+/**
+ * Ecran de la platine : deux pistes, table de mixage au centre, bibliotheque de la cle en bas. Grille virtuelle 1920 x 1080.
+ * Tout se manipule a la souris : glisser les faders et les potards (molette = pas fins, double-clic = remise a zero),
+ * tourner la main sur un plateau pour scratcher, cliquer les repères, glisser un son de la bibliotheque sur une piste.
+ */
+public class TurntableScreen extends AbstractContainerScreen<TurntableMenu> {
+    // ---- grille
+    private static final int DECK_W = 650, DECK_Y = 100, DECK_H = 660;
+    private static final int[] DECK_X = {30, 1240};
+    private static final int MIX_X = 700, MIX_W = 520;
+    private static final int LIB_Y = 780;
+    private static final int[] DECK_COLOR = {0xFFF43F5E, 0xFF60A5FA};
+    private static final double REV_SECONDS = 1.8;        // un tour de plateau = 1,8 s de son (33 tours/min)
+    private static final int[] LOOP_BEATS = {1, 2, 4, 8};
+
+    private interface DragHandler {
+        void onDrag(double vx, double vy);
+
+        default void onEnd() {}
+    }
+
+    private record Hit(int x, int y, int w, int h, Runnable press, Supplier<DragHandler> drag, DoubleConsumer wheel, Object id) {
+        boolean contains(double mx, double my) {
+            return mx >= x && mx < x + w && my >= y && my < y + h;
+        }
+    }
+
+    private final VirtualLayout layout = new VirtualLayout();
+    private final List<Hit> hits = new ArrayList<>();
+    private MixState ui = new MixState();
+    private MixSession session;
+    private boolean adopted;
+    private int frames;
+    private boolean dirty;
+    private long lastSent;
+    private double mx, my;
+    private DragHandler drag;
+    private Object lastPressId;
+    private long lastPressAt;
+    private Object hoverId;
+    private Object activeId;
+
+    private final double[] shownPos = new double[2];
+    private final long[] seekGuardUntil = new long[2];
+    private final float[] vu = new float[2];
+    private final double[] jogAccum = new double[2];
+    private final double[] jogLastAngle = new double[2];
+    private final boolean[] jogging = new boolean[2];
+    private long lastFrameNanos = System.nanoTime();
+
+    private int libScroll;
+    private TrackInfo libDragTrack;
+    private double libDragX, libDragY, libPressX, libPressY;
+
+    private boolean autoMix;
+    private long autoMixStart;
+    private float autoFrom, autoTo;
+    private int autoOutgoing;
+
+    public TurntableScreen(TurntableMenu menu, Inventory inventory, Component title) {
+        super(menu, inventory, title);
+    }
+
+    @Override
+    protected void init() {
+        super.init();
+        ModNetwork.CHANNEL.sendToServer(new Packets.RequestLibrary());
+    }
+
+    @Override
+    public boolean isPauseScreen() {
+        return false;
+    }
+
+    @Override
+    protected void renderBg(GuiGraphics g, float partialTick, int mx, int my) {}
+
+    @Override
+    protected void renderLabels(GuiGraphics g, int mx, int my) {}
+
+    @Override
+    public void removed() {
+        super.removed();
+        if (jogging[0] || jogging[1]) {
+            ui.a.scratch = ui.b.scratch = false;
+            pushNow();
+        }
+        if (session != null) {
+            session.demote();
+        }
+    }
+
+    // ------------------------------------------------------------------ cycle d'une image
+
+    private void adoptOrStart() {
+        if (adopted) {
+            return;
+        }
+        frames++;
+        MixSession existing = ClientTurntables.get(menu.pos());
+        if (existing != null && !existing.isLocal()) {
+            ui = existing.core().state().copy();
+            for (int i = 0; i < 2; i++) {
+                ui.deck(i).seekSerial /= 64;
+            }
+            ClientTurntables.closeAt(menu.pos());
+            startLocal();
+        } else if (frames > 30) {
+            startLocal();
+        }
+    }
+
+    private void startLocal() {
+        session = ClientTurntables.local(menu.pos());
+        adopted = true;
+        dirty = true;
+        for (int i = 0; i < 2; i++) {
+            if (ui.deck(i).hasTrack()) {
+                ModNetwork.CHANNEL.sendToServer(new Packets.RequestWave(ui.deck(i).trackId));
+            }
+        }
+    }
+
+    private void step() {
+        long nowN = System.nanoTime();
+        double dt = Math.min(0.1, (nowN - lastFrameNanos) / 1e9);
+        lastFrameNanos = nowN;
+        long now = System.currentTimeMillis();
+        adoptOrStart();
+        if (session == null) {
+            return;
+        }
+        ClientState.Library lib = ClientState.library;
+        if (lib != null && ui.usbId == null) {
+            ui.usbId = lib.usbId();
+        }
+        for (int i = 0; i < 2; i++) {
+            DeckState d = ui.deck(i);
+            DeckVoice voice = session.core().voice(i);
+            // la lecture reelle est celle du mixeur
+            if (d.hasTrack() && voice.hasAudio() && voice.loadedId().equals(d.trackId) && now > seekGuardUntil[i]) {
+                d.positionMs = voice.positionMs();
+            }
+            if (voice.pollEnded() && d.playing && !d.loop) {
+                d.playing = false;
+                d.positionMs = d.durationMs;
+                dirty = true;
+            }
+            double real = d.positionMs;
+            shownPos[i] += (d.playing ? dt * 1000 * d.tempo : 0);
+            shownPos[i] += (real - shownPos[i]) * Math.min(1, dt * 14);
+            if (Math.abs(real - shownPos[i]) > 400 || !d.playing && !d.scratch) {
+                shownPos[i] = real;
+            }
+            vu[i] = Math.max(vu[i] - (float) dt * 1.6f, voice.peak() * Math.min(1f, (float) Math.max(0.05, ui.master)));
+            if (jogging[i]) {
+                double trackSeconds = jogAccum[i] / (2 * Math.PI) * REV_SECONDS;
+                double rate = dt > 0 ? trackSeconds / dt : 0;
+                jogAccum[i] = 0;
+                d.scratchRate = (float) (d.scratchRate * 0.5 + rate * 0.5);
+                d.scratch = true;
+                dirty = true;
+            }
+        }
+        if (autoMix) {
+            double t = (now - autoMixStart) / 8000.0;
+            if (t >= 1) {
+                ui.crossfader = autoTo;
+                autoMix = false;
+                DeckState out = ui.deck(autoOutgoing);
+                out.playing = false;
+            } else {
+                double e = t * t * (3 - 2 * t);
+                ui.crossfader = (float) (autoFrom + (autoTo - autoFrom) * e);
+            }
+            dirty = true;
+        }
+        if (dirty) {
+            session.update(ui, false);
+        }
+        session.tick();
+        if ((dirty && now - lastSent > 90) || now - lastSent > 1000) {
+            pushNow();
+        }
+    }
+
+    private void pushNow() {
+        dirty = false;
+        lastSent = System.currentTimeMillis();
+        MixState out = ui.copy();
+        ModNetwork.CHANNEL.sendToServer(new Packets.MixUpdate(out));
+    }
+
+    private void touch() {
+        dirty = true;
+    }
+
+    // ------------------------------------------------------------------ dessin
+
+    @Override
+    public void render(GuiGraphics g, int smx, int smy, float partialTick) {
+        layout.update(width, height);
+        mx = layout.toVirtualX(smx);
+        my = layout.toVirtualY(smy);
+        step();
+        hits.clear();
+        hoverId = null;
+
+        g.fill(0, 0, width, height, Ui.BG);
+        layout.push(g);
+        drawTopBar(g);
+        drawDeck(g, 0);
+        drawDeck(g, 1);
+        drawMixer(g);
+        drawLibrary(g);
+        drawDragGhost(g);
+        layout.pop(g);
+    }
+
+    private ClientState.Library lib() {
+        return ClientState.library;
+    }
+
+    private List<TrackInfo> tracks() {
+        return lib() == null ? List.of() : lib().tracks();
+    }
+
+    private TrackInfo trackOf(String id) {
+        for (TrackInfo t : tracks()) {
+            if (t.id().equals(id)) {
+                return t;
+            }
+        }
+        return null;
+    }
+
+    private static String t(String key, Object... args) {
+        return I18n.get(key, args);
+    }
+
+    private void drawTopBar(GuiGraphics g) {
+        Ui.rect(g, 0, 0, Ui.W, 80, Ui.PANEL);
+        Ui.rect(g, 0, 80, Ui.W, 2, Ui.LINE);
+        Ui.rect(g, 40, 22, 12, 36, Ui.ACCENT);
+        Ui.text(g, "DJParties", 68, 14, 40, Ui.TEXT);
+        Ui.text(g, t("djparties.dj.subtitle"), 290, 26, 26, Ui.MUTED);
+        // Portee du son
+        Ui.text(g, t("djparties.dj.range"), 640, 12, 22, Ui.MUTED);
+        hSlider(g, "radius", 640, 44, 330, (ui.radius - MixState.RADIUS_MIN) / (float) (MixState.RADIUS_MAX - MixState.RADIUS_MIN), Ui.ACCENT,
+                v -> {
+                    ui.radius = Math.round(MixState.RADIUS_MIN + v * (MixState.RADIUS_MAX - MixState.RADIUS_MIN));
+                    touch();
+                });
+        Ui.text(g, t("djparties.dj.range_value", ui.radius), 990, 30, 30, Ui.TEXT);
+        // Volume general
+        Ui.text(g, t("djparties.dj.master"), 1230, 12, 22, Ui.MUTED);
+        hSlider(g, "master", 1230, 44, 230, ui.master, Ui.GOOD, v -> {
+            ui.master = v;
+            touch();
+        });
+        Ui.text(g, Math.round(ui.master * 100) + "%", 1480, 30, 30, Ui.TEXT);
+        button(g, 1620, 14, 260, 52, t("djparties.computer.eject"), 0xFF3B2430, true, false,
+                () -> ModNetwork.CHANNEL.sendToServer(new Packets.EjectUsb()));
+    }
+
+    private void drawDeck(GuiGraphics g, int i) {
+        int x = DECK_X[i], y = DECK_Y;
+        DeckState d = ui.deck(i);
+        int color = DECK_COLOR[i];
+        TrackInfo info = trackOf(d.trackId);
+        DeckVoice voice = session == null ? null : session.core().voice(i);
+        boolean ready = voice != null && voice.hasAudio() && voice.loadedId().equals(d.trackId);
+
+        Ui.rrect(g, x, y, DECK_W, DECK_H, 14, Ui.PANEL);
+        Ui.rrect(g, x + 20, y + 16, 56, 56, 10, color);
+        Ui.textCentered(g, i == 0 ? "A" : "B", x + 48, y + 22, 44, 0xFF0B0D12);
+        if (!d.hasTrack()) {
+            Ui.text(g, t("djparties.dj.empty_deck"), x + 96, y + 26, 30, Ui.MUTED);
+        } else {
+            Ui.text(g, Ui.fit(info != null ? info.title() : "...", 34, 380), x + 96, y + 10, 34, Ui.TEXT);
+            long pos = Math.round(shownPos[i]);
+            String time = Ui.time(pos) + "  /  -" + Ui.time(Math.max(0, d.durationMs - pos));
+            Ui.text(g, ready ? time : t("djparties.dj.loading"), x + 96, y + 50, 26, ready ? Ui.MUTED : Ui.ACCENT);
+            double bpm = d.bpm * d.tempo;
+            Ui.textRight(g, d.bpm > 0 ? String.format(Locale.ROOT, "%.1f BPM", bpm) : "-- BPM", x + DECK_W - 20, y + 10, 34, Ui.TEXT);
+            Ui.textRight(g, String.format(Locale.ROOT, "%+.1f%%", (d.tempo - 1) * 100), x + DECK_W - 20, y + 50, 26, color);
+        }
+        // formes d'onde
+        byte[] wave = d.hasTrack() ? ClientState.WAVES.get(d.trackId) : null;
+        long[] cues = d.hasTrack() && lib() != null ? lib().cues().get(d.trackId) : null;
+        drawZoomWave(g, x + 20, y + 94, 610, 92, wave, cues, d, shownPos[i], color);
+        drawOverview(g, x + 20, y + 192, 610, 26, wave, cues, d, shownPos[i], color);
+        if (d.hasTrack()) {
+            hits.add(new Hit(x + 20, y + 192, 610, 26, null, () -> overviewDrag(i, x + 20, 610), null, "ov" + i));
+        }
+
+        // plateau
+        float cx = x + 330, cy = y + 424, r = 186;
+        drawVinyl(g, cx, cy, r, color, shownPos[i], d);
+        hits.add(new Hit((int) (cx - r), (int) (cy - r), (int) (2 * r), (int) (2 * r), null, () -> startJog(i, cx, cy), dy -> nudge(i, dy), "jog" + i));
+
+        // boutons de gauche
+        boolean canPlay = d.hasTrack() && ready;
+        button(g, x + 20, y + 240, 110, 110, "", d.playing ? color : 0xFF1F7A5A, canPlay, d.playing, () -> togglePlay(i));
+        int iconColor = canPlay ? 0xFFFFFFFF : 0xFF5A6072;
+        if (d.playing) {
+            Ui.rect(g, x + 54, y + 270, 14, 50, iconColor);
+            Ui.rect(g, x + 82, y + 270, 14, 50, iconColor);
+        } else {
+            Ui.triangle(g, x + 56, y + 268, x + 56, y + 322, x + 100, y + 295, iconColor);
+        }
+        Ui.textCentered(g, d.playing ? t("djparties.dj.pause") : t("djparties.dj.play"), x + 75, y + 352, 20, Ui.MUTED);
+        DeckState other = ui.deck(1 - i);
+        button(g, x + 20, y + 380, 110, 50, "SYNC", 0xFF2B3345, d.hasTrack() && d.bpm > 0 && other.hasTrack() && other.bpm > 0, false, () -> sync(i));
+        Ui.text(g, t("djparties.dj.loop"), x + 20, y + 440, 20, Ui.MUTED);
+        for (int k = 0; k < 4; k++) {
+            int bx = x + 20 + (k % 2) * 58, by = y + 464 + (k / 2) * 56;
+            int beats = LOOP_BEATS[k];
+            boolean active = d.loop && Math.abs((d.loopEndMs - d.loopStartMs) - loopLengthMs(d, beats)) < 30;
+            button(g, bx, by, 52, 50, Integer.toString(beats), 0xFF2B3345, canPlay, active, () -> toggleLoop(i, beats));
+        }
+        if (d.loop) {
+            button(g, x + 20, y + 576, 110, 36, t("djparties.dj.loop_off"), 0xFF3B2430, true, false, () -> {
+                d.loop = false;
+                touch();
+            });
+        }
+
+        // fader de tempo
+        int fx = x + 586, fy = y + 250, fh = 330;
+        Ui.text(g, "TEMPO", fx - 38, y + 222, 20, Ui.MUTED);
+        float tv = (d.tempo - DeckState.TEMPO_MIN) / (DeckState.TEMPO_MAX - DeckState.TEMPO_MIN);
+        vFader(g, "tempo" + i, fx, fy, fh, tv, color, true, v -> {
+            d.tempo = DeckState.TEMPO_MIN + v * (DeckState.TEMPO_MAX - DeckState.TEMPO_MIN);
+            if (Math.abs(d.tempo - 1) < 0.004) {
+                d.tempo = 1;
+            }
+            touch();
+        }, 0.5f);
+
+        // reperes
+        for (int s = 0; s < 4; s++) {
+            int px = x + 20 + s * 152;
+            long cue = cues == null ? -1 : cues[s];
+            boolean set = cue >= 0 && ready;
+            int base = Ui.mix(0xFF151922, Ui.CUE_COLORS[s], set ? 0.6f : 0.12f);
+            String label = (s + 1) + "  " + (cue >= 0 ? Ui.time(cue) : "--:--");
+            button(g, px, y + 618, 140, 36, label, base, set, false, () -> jumpTo(i, cue));
+        }
+    }
+
+    private long loopLengthMs(DeckState d, int beats) {
+        double bpm = d.bpm > 0 ? d.bpm : 120;
+        return Math.round(beats * 60000.0 / bpm);
+    }
+
+    private void drawZoomWave(GuiGraphics g, int x, int y, int w, int h, byte[] wave, long[] cues, DeckState d, double pos, int color) {
+        Ui.rect(g, x, y, w, h, 0xFF0B0D12);
+        if (wave == null || wave.length == 0 || !d.hasTrack()) {
+            return;
+        }
+        double span = 14000;
+        Ui.RectBatch batch = new Ui.RectBatch();
+        int bar = 3;
+        int center = y + h / 2;
+        for (int px = 0; px < w; px += bar) {
+            double ms = pos + (px + bar / 2.0 - w / 2.0) / w * span;
+            int bin = (int) Math.floor(ms / 100.0);
+            if (bin < 0 || bin >= wave.length) {
+                continue;
+            }
+            int peak = wave[bin] & 0xFF;
+            float half = Math.max(1, peak * (h / 2f - 4) / 255f);
+            boolean played = ms < pos;
+            batch.add(x + px, center - half, bar - 1, half * 2, played ? Ui.withAlpha(color, 255) : Ui.withAlpha(Ui.mix(color, 0xFF0B0D12, 0.55f), 255));
+        }
+        batch.draw(g);
+        if (d.loop) {
+            double a = (d.loopStartMs - pos) / span * w + w / 2.0, b = (d.loopEndMs - pos) / span * w + w / 2.0;
+            int la = (int) Math.max(0, a), lb = (int) Math.min(w, b);
+            if (lb > la) {
+                Ui.rect(g, x + la, y, lb - la, h, Ui.withAlpha(Ui.GOOD, 60));
+                Ui.rect(g, x + la, y, 3, h, Ui.GOOD);
+                Ui.rect(g, x + lb - 3, y, 3, h, Ui.GOOD);
+            }
+        }
+        if (cues != null) {
+            for (int s = 0; s < 4; s++) {
+                if (cues[s] >= 0) {
+                    double px = (cues[s] - pos) / span * w + w / 2.0;
+                    if (px >= 0 && px < w) {
+                        Ui.rect(g, x + (int) px - 1, y, 3, h, Ui.CUE_COLORS[s]);
+                        Ui.rect(g, x + (int) px - 1, y, 22, 20, Ui.CUE_COLORS[s]);
+                        Ui.textCentered(g, Integer.toString(s + 1), x + (int) px + 10, y - 1, 20, 0xFF0B0D12);
+                    }
+                }
+            }
+        }
+        Ui.rect(g, x + w / 2 - 1, y - 4, 3, h + 8, 0xFFFFFFFF);
+    }
+
+    private void drawOverview(GuiGraphics g, int x, int y, int w, int h, byte[] wave, long[] cues, DeckState d, double pos, int color) {
+        Ui.rect(g, x, y, w, h, 0xFF0B0D12);
+        if (!d.hasTrack() || d.durationMs <= 0) {
+            return;
+        }
+        if (wave != null && wave.length > 0) {
+            Ui.RectBatch batch = new Ui.RectBatch();
+            int cols = w / 3;
+            for (int c = 0; c < cols; c++) {
+                int from = (int) ((long) c * wave.length / cols), to = Math.max(from + 1, (int) ((long) (c + 1) * wave.length / cols));
+                int peak = 0;
+                for (int k = from; k < Math.min(to, wave.length); k++) {
+                    peak = Math.max(peak, wave[k] & 0xFF);
+                }
+                float half = Math.max(1, peak * (h / 2f - 2) / 255f);
+                boolean played = (double) c / cols < pos / d.durationMs;
+                batch.add(x + c * 3, y + h / 2f - half, 2, half * 2, played ? color : Ui.mix(color, 0xFF0B0D12, 0.6f));
+            }
+            batch.draw(g);
+        }
+        if (cues != null) {
+            for (int s = 0; s < 4; s++) {
+                if (cues[s] >= 0) {
+                    Ui.rect(g, x + (int) (cues[s] * w / d.durationMs) - 1, y, 3, h, Ui.CUE_COLORS[s]);
+                }
+            }
+        }
+        Ui.rect(g, x + (int) (pos * w / d.durationMs) - 1, y - 3, 3, h + 6, 0xFFFFFFFF);
+    }
+
+    private void drawVinyl(GuiGraphics g, float cx, float cy, float r, int color, double posMs, DeckState d) {
+        double angle = posMs / 1000.0 / REV_SECONDS * 2 * Math.PI;
+        Ui.disc(g, cx, cy, r + 10, 0xFF0B0D12);
+        Ui.ring(g, cx, cy, r + 4, r + 10, Ui.withAlpha(color, d.playing ? 230 : 110));
+        Ui.disc(g, cx, cy, r, 0xFF14161C);
+        for (int k = 0; k < 9; k++) {
+            float rr = r - 12 - k * 15;
+            if (rr > 62) {
+                Ui.ring(g, cx, cy, rr, rr + 1.6f, 0xFF1E222B);
+            }
+        }
+        // reflets qui tournent avec le plateau
+        for (int k = 0; k < 2; k++) {
+            double a0 = angle + k * Math.PI;
+            Ui.arc(g, cx, cy, 64, r - 6, a0 - 0.22, a0 + 0.22, 0x22FFFFFF);
+        }
+        Ui.disc(g, cx, cy, 62, color);
+        Ui.disc(g, cx, cy, 52, Ui.mix(color, 0xFF000000, 0.25f));
+        Ui.disc(g, cx, cy, 7, 0xFFE8EAF0);
+        // repere de rotation
+        float mxp = cx + (float) Math.cos(angle) * (r - 22), myp = cy + (float) Math.sin(angle) * (r - 22);
+        Ui.disc(g, mxp, myp, 7, 0xFFFFFFFF);
+        Ui.line(g, (int) (cx + Math.cos(angle) * 20), (int) (cy + Math.sin(angle) * 20), (int) (cx + Math.cos(angle) * 48), (int) (cy + Math.sin(angle) * 48), 4, 0xFFE8EAF0);
+        if (d.scratch) {
+            Ui.ring(g, cx, cy, r - 3, r + 1, 0xFFFFFFFF);
+        }
+    }
+
+    private void drawMixer(GuiGraphics g) {
+        Ui.rrect(g, MIX_X, DECK_Y, MIX_W, DECK_H, 14, Ui.PANEL);
+        int[] stripX = {MIX_X + 10, MIX_X + MIX_W - 10 - 235};
+        for (int i = 0; i < 2; i++) {
+            int xs = stripX[i];
+            DeckState d = ui.deck(i);
+            int color = DECK_COLOR[i];
+            Ui.rrect(g, xs, DECK_Y + 10, 235, 540, 10, 0xFF11141B);
+            Ui.textCentered(g, "CH " + (i == 0 ? "A" : "B"), xs + 117, DECK_Y + 16, 30, color);
+            int c1 = xs + 70, c2 = xs + 170;
+            int[] rows = {DECK_Y + 130, DECK_Y + 245, DECK_Y + 360, DECK_Y + 475};
+            knob(g, "hi" + i, c1, rows[0], 36, "HI", d.high, -1, 1, 0, v -> {
+                d.high = v;
+                touch();
+            }, 0xFFEF4444);
+            knob(g, "mid" + i, c1, rows[1], 36, "MID", d.mid, -1, 1, 0, v -> {
+                d.mid = v;
+                touch();
+            }, 0xFFF59E0B);
+            knob(g, "low" + i, c1, rows[2], 36, "LOW", d.low, -1, 1, 0, v -> {
+                d.low = v;
+                touch();
+            }, 0xFF3B82F6);
+            knob(g, "filter" + i, c1, rows[3], 36, "FILTER", d.filter, -1, 1, 0, v -> {
+                d.filter = v;
+                touch();
+            }, 0xFFA78BFA);
+            knob(g, "echo" + i, c2, rows[0], 36, "ECHO", d.echo, 0, 1, 0, v -> {
+                d.echo = v;
+                touch();
+            }, 0xFF22D3EE);
+            knob(g, "reverb" + i, c2, rows[1], 36, "REVERB", d.reverb, 0, 1, 0, v -> {
+                d.reverb = v;
+                touch();
+            }, 0xFF34D399);
+            knob(g, "flanger" + i, c2, rows[2], 36, "FLANGER", d.flanger, 0, 1, 0, v -> {
+                d.flanger = v;
+                touch();
+            }, 0xFFF472B6);
+            // fader de voie + vu-metre
+            vFader(g, "gain" + i, xs + 150, DECK_Y + 440, 150, d.gain, color, false, v -> {
+                d.gain = v;
+                touch();
+            }, 0.8f);
+            drawVu(g, xs + 205, DECK_Y + 440, 18, 150, vu[i]);
+        }
+        // crossfader
+        Ui.text(g, "A", MIX_X + 40, DECK_Y + 620, 30, DECK_COLOR[0]);
+        Ui.text(g, "B", MIX_X + MIX_W - 62, DECK_Y + 620, 30, DECK_COLOR[1]);
+        hFaderCross(g, MIX_X + 90, DECK_Y + 635, MIX_W - 180);
+        boolean canAuto = ui.a.hasTrack() && ui.b.hasTrack();
+        button(g, MIX_X + 130, DECK_Y + 558, 260, 44, autoMix ? t("djparties.dj.automix_running") : t("djparties.dj.automix"), 0xFF0E7490,
+                canAuto && !autoMix, autoMix, this::startAutoMix);
+    }
+
+    private void drawVu(GuiGraphics g, int x, int y, int w, int h, float level) {
+        Ui.rect(g, x, y, w, h, 0xFF07080A);
+        int seg = 12;
+        Ui.RectBatch batch = new Ui.RectBatch();
+        for (int k = 0; k < seg; k++) {
+            boolean lit = level * 1.05f > (k + 0.5f) / seg;
+            int base = k < 8 ? 0xFF34D399 : k < 10 ? 0xFFF59E0B : 0xFFF43F5E;
+            batch.add(x + 2, y + h - (k + 1) * (h / (float) seg) + 2, w - 4, h / (float) seg - 3, lit ? base : Ui.mix(base, 0xFF07080A, 0.85f));
+        }
+        batch.draw(g);
+    }
+
+    private void drawLibrary(GuiGraphics g) {
+        Ui.rrect(g, 30, LIB_Y, 1860, 275, 14, Ui.PANEL);
+        Ui.text(g, t("djparties.dj.library"), 60, LIB_Y + 8, 30, Ui.TEXT);
+        Ui.text(g, t("djparties.dj.library_hint"), 420, LIB_Y + 14, 22, Ui.MUTED);
+        List<TrackInfo> list = tracks();
+        if (list.isEmpty()) {
+            Ui.textCentered(g, t("djparties.dj.library_empty"), 960, LIB_Y + 120, 30, Ui.MUTED);
+            return;
+        }
+        int visible = 5;
+        libScroll = Math.max(0, Math.min(libScroll, Math.max(0, list.size() - visible)));
+        for (int k = 0; k < visible && libScroll + k < list.size(); k++) {
+            TrackInfo tr = list.get(libScroll + k);
+            int cx = 70 + k * 350, cy = LIB_Y + 56;
+            boolean hover = inside(cx, cy, 330, 200);
+            Ui.rrect(g, cx, cy, 330, 200, 10, hover ? Ui.PANEL_HI : 0xFF181C26);
+            Ui.text(g, Ui.fit(tr.title(), 30, 300), cx + 16, cy + 12, 30, Ui.TEXT);
+            Ui.text(g, Ui.time(tr.durationMs()) + "  ·  " + (tr.bpm() > 0 ? String.format(Locale.ROOT, "%.0f BPM", tr.bpm()) : "-- BPM"), cx + 16, cy + 54, 24, Ui.MUTED);
+            for (int dk = 0; dk < 2; dk++) {
+                if (ui.deck(dk).trackId.equals(tr.id())) {
+                    Ui.rrect(g, cx + 280 - dk * 36, cy + 14, 30, 30, 6, DECK_COLOR[dk]);
+                    Ui.textCentered(g, dk == 0 ? "A" : "B", cx + 295 - dk * 36, cy + 14, 24, 0xFF0B0D12);
+                }
+            }
+            for (int dk = 0; dk < 2; dk++) {
+                int deck = dk;
+                button(g, cx + 14 + dk * 160, cy + 120, 142, 62, t("djparties.dj.load", dk == 0 ? "A" : "B"), Ui.mix(0xFF181C26, DECK_COLOR[dk], 0.45f), true, false, () -> loadTrack(deck, tr));
+            }
+            hits.add(new Hit(cx, cy, 330, 110, null, () -> startLibDrag(tr), null, "card" + k));
+        }
+        button(g, 34, LIB_Y + 120, 32, 100, "<", 0xFF222836, libScroll > 0, false, () -> libScroll--);
+        button(g, 1854, LIB_Y + 120, 32, 100, ">", 0xFF222836, libScroll + visible < list.size(), false, () -> libScroll++);
+    }
+
+    private void drawDragGhost(GuiGraphics g) {
+        if (libDragTrack == null) {
+            return;
+        }
+        int x = (int) libDragX - 150, y = (int) libDragY - 30;
+        Ui.rrect(g, x, y, 300, 60, 10, Ui.withAlpha(Ui.ACCENT, 220));
+        Ui.text(g, Ui.fit(libDragTrack.title(), 28, 270), x + 14, y + 14, 28, 0xFF0B0D12);
+        for (int i = 0; i < 2; i++) {
+            if (insideDeck(i, libDragX, libDragY)) {
+                Ui.border(g, DECK_X[i], DECK_Y, DECK_W, DECK_H, 4, DECK_COLOR[i]);
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ composants
+
+    private boolean inside(int x, int y, int w, int h) {
+        return mx >= x && mx < x + w && my >= y && my < y + h;
+    }
+
+    private void button(GuiGraphics g, int x, int y, int w, int h, String label, int base, boolean enabled, boolean active, Runnable action) {
+        if (w <= 0 || h <= 0) {
+            return;
+        }
+        boolean hover = enabled && inside(x, y, w, h);
+        int fill = active ? Ui.mix(base, 0xFFFFFFFF, 0.25f) : hover ? Ui.mix(base, 0xFFFFFFFF, 0.16f) : base;
+        Ui.rrect(g, x, y, w, h, 8, enabled ? fill : Ui.mix(base, Ui.BG, 0.6f));
+        if (active) {
+            Ui.border(g, x, y, w, h, 3, 0xFFFFFFFF);
+        }
+        int size = h >= 100 ? 52 : h < 40 ? 24 : 28;
+        Ui.textCentered(g, label, x + w / 2, y + (h - size) / 2 - (h >= 100 ? 4 : 0), size, enabled ? Ui.TEXT : 0xFF5A6072);
+        if (enabled && action != null) {
+            hits.add(new Hit(x, y, w, h, action, null, null, label + x + "," + y));
+        }
+    }
+
+    private void hSlider(GuiGraphics g, String id, int x, int y, int w, float value, int color, Consumer<Float> setter) {
+        Ui.rrect(g, x, y + 8, w, 10, 5, 0xFF07080A);
+        Ui.rrect(g, x, y + 8, Math.max(10, (int) (w * value)), 10, 5, color);
+        int kx = x + (int) (w * value);
+        Ui.rrect(g, kx - 12, y, 24, 26, 6, 0xFFE8EAF0);
+        hits.add(new Hit(x - 14, y - 8, w + 28, 42, null, () -> (vx, vy) -> setter.accept((float) Math.max(0, Math.min(1, (vx - x) / w))), null, id));
+        if (inside(x - 14, y - 8, w + 28, 42)) {
+            hoverId = id;
+        }
+    }
+
+    private void hFaderCross(GuiGraphics g, int x, int y, int w) {
+        Ui.rrect(g, x, y - 5, w, 10, 5, 0xFF07080A);
+        for (int k = 0; k <= 8; k++) {
+            Ui.rect(g, x + k * w / 8, y + 12, 2, k % 4 == 0 ? 14 : 8, Ui.LINE);
+        }
+        float v = (ui.crossfader + 1) / 2;
+        int kx = x + (int) (w * v);
+        Ui.rrect(g, kx - 26, y - 22, 52, 44, 8, 0xFFE8EAF0);
+        Ui.rect(g, kx - 2, y - 18, 4, 36, 0xFF0E7490);
+        hits.add(new Hit(x - 30, y - 30, w + 60, 60, null, () -> (vx, vy) -> {
+            ui.crossfader = (float) Math.max(-1, Math.min(1, (vx - x) / w * 2 - 1));
+            if (Math.abs(ui.crossfader) < 0.03) {
+                ui.crossfader = 0;
+            }
+            autoMix = false;
+            touch();
+        }, wheelDelta -> {
+            ui.crossfader = (float) Math.max(-1, Math.min(1, ui.crossfader + wheelDelta * 0.05));
+            autoMix = false;
+            touch();
+        }, "cross"));
+    }
+
+    private void vFader(GuiGraphics g, String id, int x, int y, int h, float value, int color, boolean center, Consumer<Float> setter, float def) {
+        Ui.rrect(g, x - 5, y, 10, h, 5, 0xFF07080A);
+        for (int k = 0; k <= 10; k++) {
+            Ui.rect(g, x - 22, y + k * h / 10, k % 5 == 0 ? 14 : 8, 2, Ui.LINE);
+        }
+        if (center) {
+            Ui.rect(g, x - 22, y + h / 2, 44, 2, Ui.withAlpha(color, 160));
+        }
+        int ky = y + (int) (h * (1 - value));
+        Ui.rrect(g, x - 24, ky - 15, 48, 30, 7, 0xFFE8EAF0);
+        Ui.rect(g, x - 20, ky - 2, 40, 4, color);
+        hits.add(new Hit(x - 34, y - 20, 68, h + 40, () -> {
+            if (doubleClick(id)) {
+                setter.accept(def);
+            }
+        }, () -> (vx, vy) -> setter.accept((float) Math.max(0, Math.min(1, 1 - (vy - y) / h))),
+                dy -> setter.accept((float) Math.max(0, Math.min(1, value + dy * 0.03))), id));
+    }
+
+    private boolean doubleClick(Object id) {
+        long now = System.currentTimeMillis();
+        boolean dbl = id.equals(lastPressId) && now - lastPressAt < 350;
+        lastPressId = id;
+        lastPressAt = now;
+        return dbl;
+    }
+
+    private void knob(GuiGraphics g, String id, int cx, int cy, int r, String label, float value, float min, float max, float def,
+                      Consumer<Float> setter, int color) {
+        double start = Math.toRadians(135), sweep = Math.toRadians(270);
+        float f = (value - min) / (max - min);
+        boolean bipolar = min < 0;
+        Ui.arc(g, cx, cy, r + 2, r + 9, start, start + sweep, 0xFF07080A);
+        double a0 = bipolar ? start + sweep / 2 : start, a1 = start + sweep * f;
+        if (Math.abs(a1 - a0) > 0.01) {
+            Ui.arc(g, cx, cy, r + 2, r + 9, Math.min(a0, a1), Math.max(a0, a1), color);
+        }
+        Ui.disc(g, cx, cy, r - 2, 0xFF2A3040);
+        Ui.disc(g, cx, cy, r - 7, 0xFF1A1E28);
+        Ui.disc(g, cx - 5, cy - 6, r - 22, 0xFF222836);
+        double ang = start + sweep * f;
+        Ui.line(g, (int) (cx + Math.cos(ang) * 8), (int) (cy + Math.sin(ang) * 8), (int) (cx + Math.cos(ang) * (r - 9)), (int) (cy + Math.sin(ang) * (r - 9)), 5, 0xFFE8EAF0);
+        Ui.textCentered(g, label, cx, cy + r + 12, 22, Ui.MUTED);
+        boolean hover = inside(cx - r - 6, cy - r - 6, 2 * r + 12, 2 * r + 46);
+        if (hover || drag != null && id.equals(activeId)) {
+            hoverId = id;
+            String v = bipolar ? String.format(Locale.ROOT, "%+d%%", Math.round(value * 100)) : Math.round(value * 100) + "%";
+            Ui.rrect(g, cx - 40, cy - r - 44, 80, 34, 8, 0xEE0B0D12);
+            Ui.textCentered(g, v, cx, cy - r - 41, 26, Ui.TEXT);
+        }
+        final float span = max - min;
+        hits.add(new Hit(cx - r - 6, cy - r - 6, 2 * r + 12, 2 * r + 46, () -> {
+            if (doubleClick(id)) {
+                setter.accept(def);
+            }
+        }, () -> {
+            final double[] startY = {my};
+            final float startValue = value;
+            return (vx, vy) -> setter.accept(Math.max(min, Math.min(max, startValue + (float) ((startY[0] - vy) / 220.0) * span)));
+        }, dy -> setter.accept(Math.max(min, Math.min(max, value + (float) dy * span / 40f))), id));
+    }
+
+    // ------------------------------------------------------------------ actions
+
+    private void loadTrack(int i, TrackInfo tr) {
+        DeckState d = ui.deck(i);
+        d.trackId = tr.id();
+        d.durationMs = tr.durationMs();
+        d.bpm = tr.bpm();
+        d.playing = false;
+        d.positionMs = 0;
+        d.seekSerial++;
+        d.loop = false;
+        d.tempo = 1f;
+        d.scratch = false;
+        shownPos[i] = 0;
+        seekGuardUntil[i] = System.currentTimeMillis() + 400;
+        ModNetwork.CHANNEL.sendToServer(new Packets.RequestWave(tr.id()));
+        AudioCache.request(tr.id());
+        touch();
+    }
+
+    private void togglePlay(int i) {
+        DeckState d = ui.deck(i);
+        if (d.hasTrack()) {
+            d.playing = !d.playing;
+            if (d.playing && d.positionMs >= d.durationMs - 50) {
+                d.positionMs = 0;
+                d.seekSerial++;
+                seekGuardUntil[i] = System.currentTimeMillis() + 300;
+            }
+            touch();
+        }
+    }
+
+    private void jumpTo(int i, long ms) {
+        DeckState d = ui.deck(i);
+        d.positionMs = Math.max(0, Math.min(ms, d.durationMs));
+        d.seekSerial++;
+        seekGuardUntil[i] = System.currentTimeMillis() + 300;
+        shownPos[i] = d.positionMs;
+        touch();
+    }
+
+    private void toggleLoop(int i, int beats) {
+        DeckState d = ui.deck(i);
+        boolean active = d.loop && Math.abs((d.loopEndMs - d.loopStartMs) - loopLengthMs(d, beats)) < 30;
+        if (active) {
+            d.loop = false;
+        } else {
+            d.loopStartMs = d.positionMs;
+            d.loopEndMs = Math.min(d.durationMs, d.positionMs + loopLengthMs(d, beats));
+            d.loop = d.loopEndMs - d.loopStartMs > 100;
+        }
+        touch();
+    }
+
+    private void sync(int i) {
+        DeckState d = ui.deck(i), o = ui.deck(1 - i);
+        if (d.bpm > 0 && o.bpm > 0) {
+            float t = (float) (o.bpm * o.tempo / d.bpm);
+            d.tempo = Math.max(DeckState.TEMPO_MIN, Math.min(DeckState.TEMPO_MAX, t));
+            touch();
+        }
+    }
+
+    private void startAutoMix() {
+        autoFrom = ui.crossfader;
+        autoTo = ui.crossfader <= 0 ? 1f : -1f;
+        int incoming = autoTo > 0 ? 1 : 0;
+        autoOutgoing = 1 - incoming;
+        DeckState in = ui.deck(incoming);
+        if (in.hasTrack() && !in.playing) {
+            in.playing = true;
+        }
+        autoMixStart = System.currentTimeMillis();
+        autoMix = true;
+        touch();
+    }
+
+    private void nudge(int i, double notches) {
+        DeckState d = ui.deck(i);
+        if (d.hasTrack()) {
+            jumpTo(i, d.positionMs + Math.round(notches * 80));
+        }
+    }
+
+    private DragHandler overviewDrag(int i, int x, int w) {
+        DeckState d = ui.deck(i);
+        DragHandler h = (vx, vy) -> jumpTo(i, Math.round(Math.max(0, Math.min(1, (vx - x) / w)) * d.durationMs));
+        h.onDrag(mx, my);
+        return h;
+    }
+
+    private DragHandler startJog(int i, float cx, float cy) {
+        DeckState d = ui.deck(i);
+        if (!d.hasTrack()) {
+            return null;
+        }
+        double dist = Math.hypot(mx - cx, my - cy);
+        if (dist < 40) {
+            return null;
+        }
+        jogging[i] = true;
+        jogAccum[i] = 0;
+        jogLastAngle[i] = Math.atan2(my - cy, mx - cx);
+        d.scratch = true;
+        d.scratchRate = 0;
+        touch();
+        return new DragHandler() {
+            @Override
+            public void onDrag(double vx, double vy) {
+                double a = Math.atan2(vy - cy, vx - cx);
+                double delta = a - jogLastAngle[i];
+                while (delta > Math.PI) {
+                    delta -= 2 * Math.PI;
+                }
+                while (delta < -Math.PI) {
+                    delta += 2 * Math.PI;
+                }
+                jogAccum[i] += delta;
+                jogLastAngle[i] = a;
+            }
+
+            @Override
+            public void onEnd() {
+                jogging[i] = false;
+                d.scratch = false;
+                d.scratchRate = 0;
+                touch();
+            }
+        };
+    }
+
+    private DragHandler startLibDrag(TrackInfo tr) {
+        libPressX = mx;
+        libPressY = my;
+        return new DragHandler() {
+            @Override
+            public void onDrag(double vx, double vy) {
+                libDragX = vx;
+                libDragY = vy;
+                if (libDragTrack == null && Math.hypot(vx - libPressX, vy - libPressY) > 12) {
+                    libDragTrack = tr;
+                }
+            }
+
+            @Override
+            public void onEnd() {
+                if (libDragTrack != null) {
+                    for (int i = 0; i < 2; i++) {
+                        if (insideDeck(i, libDragX, libDragY)) {
+                            loadTrack(i, libDragTrack);
+                        }
+                    }
+                }
+                libDragTrack = null;
+            }
+        };
+    }
+
+    private static boolean insideDeck(int i, double x, double y) {
+        return x >= DECK_X[i] && x < DECK_X[i] + DECK_W && y >= DECK_Y && y < DECK_Y + DECK_H;
+    }
+
+    // ------------------------------------------------------------------ entrees
+
+    @Override
+    public boolean mouseClicked(double sx, double sy, int button) {
+        if (button != 0) {
+            return true;
+        }
+        double vx = layout.toVirtualX(sx), vy = layout.toVirtualY(sy);
+        for (int i = hits.size() - 1; i >= 0; i--) {
+            Hit h = hits.get(i);
+            if (h.contains(vx, vy)) {
+                activeId = h.id();
+                if (h.press() != null) {
+                    h.press().run();
+                }
+                if (h.drag() != null) {
+                    drag = h.drag().get();
+                    if (drag != null) {
+                        drag.onDrag(vx, vy);
+                    }
+                }
+                return true;
+            }
+        }
+        return true;
+    }
+
+    @Override
+    public boolean mouseDragged(double sx, double sy, int button, double dx, double dy) {
+        if (drag != null) {
+            drag.onDrag(layout.toVirtualX(sx), layout.toVirtualY(sy));
+        }
+        return true;
+    }
+
+    @Override
+    public boolean mouseReleased(double sx, double sy, int button) {
+        if (drag != null) {
+            drag.onEnd();
+            drag = null;
+        }
+        return true;
+    }
+
+    @Override
+    public boolean mouseScrolled(double sx, double sy, double delta) {
+        double vx = layout.toVirtualX(sx), vy = layout.toVirtualY(sy);
+        for (int i = hits.size() - 1; i >= 0; i--) {
+            Hit h = hits.get(i);
+            if (h.wheel() != null && h.contains(vx, vy)) {
+                h.wheel().accept(delta);
+                return true;
+            }
+        }
+        if (vy >= LIB_Y) {
+            libScroll -= (int) Math.signum(delta);
+        }
+        return true;
+    }
+
+    @Override
+    public boolean keyPressed(int key, int scan, int mods) {
+        if (key == GLFW.GLFW_KEY_ESCAPE) {
+            onClose();
+        } else if (key == GLFW.GLFW_KEY_SPACE) {
+            int active = ui.crossfader <= 0 ? 0 : 1;
+            togglePlay(active);
+        }
+        return true;
+    }
+}

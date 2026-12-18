@@ -139,6 +139,8 @@ public final class Packets {
         buf.writeFloat(d.echo);
         buf.writeFloat(d.reverb);
         buf.writeFloat(d.flanger);
+        buf.writeBoolean(d.scratch);
+        buf.writeFloat(d.scratchRate);
     }
 
     static void readDeck(FriendlyByteBuf buf, DeckState d) {
@@ -160,6 +162,8 @@ public final class Packets {
         d.echo = buf.readFloat();
         d.reverb = buf.readFloat();
         d.flanger = buf.readFloat();
+        d.scratch = buf.readBoolean();
+        d.scratchRate = buf.readFloat();
     }
 
     static void writeMix(FriendlyByteBuf buf, MixState m) {

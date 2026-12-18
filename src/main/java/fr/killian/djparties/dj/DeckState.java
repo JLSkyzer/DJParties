@@ -28,6 +28,9 @@ public final class DeckState {
     public long loopStartMs, loopEndMs;
     /** 0..1 */
     public float echo, reverb, flanger;
+    /** Main posee sur le plateau : le son suit la main ({@link #scratchRate}, negatif = a l'envers) meme a l'arret. */
+    public boolean scratch;
+    public float scratchRate;
 
     public DeckState copy() {
         DeckState c = new DeckState();
@@ -54,6 +57,8 @@ public final class DeckState {
         echo = o.echo;
         reverb = o.reverb;
         flanger = o.flanger;
+        scratch = o.scratch;
+        scratchRate = o.scratchRate;
     }
 
     public boolean hasTrack() {
@@ -78,6 +83,7 @@ public final class DeckState {
         echo = clampF(echo, 0f, 1f, 0f);
         reverb = clampF(reverb, 0f, 1f, 0f);
         flanger = clampF(flanger, 0f, 1f, 0f);
+        scratchRate = clampF(scratchRate, -6f, 6f, 0f);
         if (!Double.isFinite(bpm) || bpm < 0 || bpm > 400) {
             bpm = 0;
         }

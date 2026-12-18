@@ -51,6 +51,13 @@ public final class ClientTurntables {
         return s;
     }
 
+    public static void closeAt(BlockPos pos) {
+        MixSession s = SESSIONS.remove(pos);
+        if (s != null) {
+            s.close();
+        }
+    }
+
     public static MixSession get(BlockPos pos) {
         return SESSIONS.get(pos);
     }

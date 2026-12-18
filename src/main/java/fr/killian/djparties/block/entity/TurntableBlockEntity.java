@@ -126,6 +126,11 @@ public class TurntableBlockEntity extends BlockEntity {
         broadcast(player);
     }
 
+    /** A l'ouverture de l'ecran : le DJ recupere l'etat en cours (pistes chargees, lecture). */
+    public void sendStateTo(ServerPlayer player) {
+        ModNetwork.CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), new Packets.MixSync(worldPosition, state.copy()));
+    }
+
     private void broadcast(ServerPlayer except) {
         if (level == null || level.isClientSide) {
             return;

@@ -15,6 +15,7 @@ public final class ClientSetup {
     public static void onClientSetup(FMLClientSetupEvent event) {
         event.enqueueWork(() -> {
             MenuScreens.register(ModMenus.COMPUTER.get(), ComputerScreen::new);
+            MenuScreens.register(ModMenus.TURNTABLE.get(), fr.killian.djparties.client.ui.TurntableScreen::new);
             AudioCache.prune();
         });
     }
