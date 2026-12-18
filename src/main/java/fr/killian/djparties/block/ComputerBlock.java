@@ -37,7 +37,7 @@ public class ComputerBlock extends HorizontalDirectionalBlock implements EntityB
 
     public ComputerBlock() {
         super(Properties.of().mapColor(MapColor.METAL).strength(2.0F, 6.0F)
-                .sound(SoundType.METAL).requiresCorrectToolForDrops());
+                .sound(SoundType.METAL).requiresCorrectToolForDrops().noOcclusion());
         registerDefaultState(stateDefinition.any().setValue(FACING, Direction.NORTH).setValue(USB, false));
     }
 

@@ -1,19 +1,35 @@
 {
   "variants": {
-    "facing=north": {
-      "model": "djparties:block/turntable",
+    "facing=north,part=main": {
+      "model": "djparties:block/turntable_main",
       "y": 0
     },
-    "facing=east": {
-      "model": "djparties:block/turntable",
+    "facing=north,part=ext": {
+      "model": "djparties:block/turntable_ext",
+      "y": 0
+    },
+    "facing=east,part=main": {
+      "model": "djparties:block/turntable_main",
       "y": 90
     },
-    "facing=south": {
-      "model": "djparties:block/turntable",
+    "facing=east,part=ext": {
+      "model": "djparties:block/turntable_ext",
+      "y": 90
+    },
+    "facing=south,part=main": {
+      "model": "djparties:block/turntable_main",
       "y": 180
     },
-    "facing=west": {
-      "model": "djparties:block/turntable",
+    "facing=south,part=ext": {
+      "model": "djparties:block/turntable_ext",
+      "y": 180
+    },
+    "facing=west,part=main": {
+      "model": "djparties:block/turntable_main",
+      "y": 270
+    },
+    "facing=west,part=ext": {
+      "model": "djparties:block/turntable_ext",
       "y": 270
     }
   }

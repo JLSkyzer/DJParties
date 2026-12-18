@@ -161,6 +161,7 @@ public final class DemoClient {
         List<Step> list = new ArrayList<>();
         switch (SCENARIO) {
             case "computer" -> computer(mc, list);
+            case "turntable" -> turntable(mc, list);
             default -> throw new IllegalArgumentException("scenario inconnu : " + SCENARIO);
         }
         return list;
@@ -239,6 +240,61 @@ public final class DemoClient {
             mc.screen.keyPressed(GLFW.GLFW_KEY_ENTER, 0, 0);
         }, () -> tracks().size() == 5 && tracks().stream().anyMatch(t -> t.title().contains("Me at the zoo")), 1200));
         list.add(new Step("capture : son ajoute", () -> shot(mc, "computer_5_added"), () -> true, 300));
+    }
+
+    // ------------------------------------------------------------------ scenario "turntable"
+
+    private static BlockPos turntablePos;
+
+    private static void turntable(Minecraft mc, List<Step> list) {
+        list.add(new Step("poser la platine", () -> {
+            var server = mc.getSingleplayerServer();
+            server.execute(() -> {
+                ServerPlayer player = server.getPlayerList().getPlayers().get(0);
+                BlockPos pos = player.blockPosition().relative(Direction.SOUTH, 3);
+                var state = fr.killian.djparties.registry.ModBlocks.TURNTABLE.get().defaultBlockState()
+                        .setValue(net.minecraft.world.level.block.HorizontalDirectionalBlock.FACING, Direction.NORTH);
+                var level = player.serverLevel();
+                level.setBlock(pos, state, Block.UPDATE_ALL);
+                level.setBlock(pos.west(), state.setValue(fr.killian.djparties.block.TurntableBlock.PART,
+                        fr.killian.djparties.block.TurntableBlock.Part.EXT), Block.UPDATE_ALL);
+                level.setBlock(pos.east(3), ModBlocks.COMPUTER.get().defaultBlockState()
+                        .setValue(ComputerBlock.FACING, Direction.NORTH).setValue(ComputerBlock.USB, true), Block.UPDATE_ALL);
+                level.setBlock(pos.east(5), ModBlocks.COMPUTER.get().defaultBlockState()
+                        .setValue(ComputerBlock.FACING, Direction.NORTH).setValue(ComputerBlock.USB, false), Block.UPDATE_ALL);
+                turntablePos = pos;
+            });
+            mc.options.hideGui = true;
+        }, () -> turntablePos != null && mc.level.getBlockState(turntablePos).is(ModBlocks.TURNTABLE.get())
+                && mc.level.getBlockState(turntablePos.west()).is(ModBlocks.TURNTABLE.get()), 1000));
+        camera(mc, list, "dj", 0.0, -0.45, 0.5, 45);
+        camera(mc, list, "angle_gauche", -2.4, -2.2, 0.5, 28);
+        camera(mc, list, "angle_droit", 2.4, -2.0, 0.5, 28);
+        camera(mc, list, "derriere", 0.5, 2.4, 0.5, 30);
+        camera(mc, list, "ordinateurs", 4.5, -2.6, 0.5, 30);
+    }
+
+    /** Place le joueur a (dx, dz) du centre de la platine (milieu des deux blocs) et le fait viser son centre. */
+    private static void camera(Minecraft mc, List<Step> list, String name, double dx, double dz, double lift, float unusedPitch) {
+        list.add(new Step("camera : " + name, () -> {
+            var server = mc.getSingleplayerServer();
+            server.execute(() -> {
+                ServerPlayer player = server.getPlayerList().getPlayers().get(0);
+                double cx = turntablePos.getX() + 0.0;               // frontiere des deux blocs
+                double cz = turntablePos.getZ() + 0.5;
+                double px = cx + dx;
+                double pz = cz + dz;
+                double py = turntablePos.getY();
+                double eye = py + 1.62;
+                double tx = name.equals("ordinateurs") ? cx + 4.5 : cx, ty = turntablePos.getY() + (name.equals("ordinateurs") ? 0.5 : 0.35), tz = cz;
+                double hd = Math.hypot(tx - px, tz - pz);
+                float yaw = (float) Math.toDegrees(Math.atan2(-(tx - px), tz - pz));
+                float pitch = (float) Math.toDegrees(Math.atan2(eye - ty, hd));
+                player.getAbilities().flying = true;
+                player.connection.teleport(px, py, pz, yaw, pitch);
+            });
+        }, () -> mc.player.distanceToSqr(turntablePos.getX(), turntablePos.getY(), turntablePos.getZ() + 0.5) < 30, 1800));
+        list.add(new Step("capture : " + name, () -> shot(mc, "turntable_" + name), () -> true, 200));
     }
 
     private static List<fr.killian.djparties.storage.TrackInfo> tracks() {

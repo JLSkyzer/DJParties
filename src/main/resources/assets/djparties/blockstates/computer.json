@@ -5,7 +5,7 @@
       "y": 0
     },
     "facing=north,usb=true": {
-      "model": "djparties:block/computer",
+      "model": "djparties:block/computer_usb",
       "y": 0
     },
     "facing=east,usb=false": {
@@ -13,7 +13,7 @@
       "y": 90
     },
     "facing=east,usb=true": {
-      "model": "djparties:block/computer",
+      "model": "djparties:block/computer_usb",
       "y": 90
     },
     "facing=south,usb=false": {
@@ -21,7 +21,7 @@
       "y": 180
     },
     "facing=south,usb=true": {
-      "model": "djparties:block/computer",
+      "model": "djparties:block/computer_usb",
       "y": 180
     },
     "facing=west,usb=false": {
@@ -29,7 +29,7 @@
       "y": 270
     },
     "facing=west,usb=true": {
-      "model": "djparties:block/computer",
+      "model": "djparties:block/computer_usb",
       "y": 270
     }
   }
