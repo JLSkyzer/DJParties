@@ -44,7 +44,8 @@ public final class TrackDownloader {
         URI url = UrlPolicy.validate(rawUrl);
         Tools tools = locator.ensure();
         progress.accept(Stage.CHECKING);
-        VideoInfo info = fetchInfo(tools, url);
+        RelayClient relay = tools.ytDlp() == null && locator.relay() != null ? new RelayClient(locator.relay()) : null;
+        VideoInfo info = relay != null ? relay.info(url) : fetchInfo(tools, url);
         if (info.durationSeconds() <= 0) {
             throw new DownloadException(DownloadException.NO_DURATION, "duree inconnue ou direct");
         }
@@ -58,7 +59,7 @@ public final class TrackDownloader {
             Files.createDirectories(workDir);
             tmp = Files.createTempDirectory(workDir, "dl-");
             progress.accept(Stage.DOWNLOADING);
-            Path source = downloadAudio(tools, url, tmp);
+            Path source = relay != null ? relay.download(url, tmp) : downloadAudio(tools, url, tmp);
 
             progress.accept(Stage.CONVERTING);
             Path staging = library.stagingPath(trackId);

@@ -1,0 +1,13 @@
+# Relais de telechargement DJParties (mini PC : C:\srv\djparties-relais). Aucun port publie : tout passe par Caddy
+# (dj.eriniumlab.com, reseau caddy_default). Le jeton est dans .env (DJ_RELAY_TOKEN), jamais dans git.
+services:
+  djparties-relais:
+    build: .
+    container_name: djparties-relais
+    restart: unless-stopped
+    env_file: .env
+    mem_limit: 512m
+    networks: [caddy_default]
+
+networks:
+  caddy_default: { external: true }

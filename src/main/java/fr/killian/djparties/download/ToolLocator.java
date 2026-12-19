@@ -24,6 +24,7 @@ import java.util.Locale;
  * </ul>
  */
 public final class ToolLocator {
+    /** {@code ytDlp} est null quand un relais est configure. */
     public record Tools(Path ytDlp, Path ffmpeg) {}
 
     private static final Duration UPDATE_AFTER = Duration.ofDays(7);
@@ -38,12 +39,19 @@ public final class ToolLocator {
     }
 
     public synchronized Tools ensure() throws DownloadException {
-        if (cached != null && Files.isRegularFile(cached.ytDlp()) && Files.isRegularFile(cached.ffmpeg())) {
+        boolean viaRelay = relay() != null;
+        if (cached != null && (cached.ytDlp() == null) == viaRelay && (viaRelay || Files.isRegularFile(cached.ytDlp()))
+                && Files.isRegularFile(cached.ffmpeg())) {
             return cached;
         }
         Path ffmpeg = find("ffmpeg");
         if (ffmpeg == null) {
             ffmpeg = installFfmpeg();
+        }
+        if (viaRelay) {
+            // Les telechargements passent par le relais de l'hebergeur : pas besoin de yt-dlp ici.
+            cached = new Tools(null, ffmpeg);
+            return cached;
         }
         Path ytDlp = find("yt-dlp");
         if (ytDlp == null) {
@@ -53,6 +61,11 @@ public final class ToolLocator {
         }
         cached = new Tools(ytDlp, ffmpeg);
         return cached;
+    }
+
+    /** Relais de telechargement configure par l'hebergeur ({@code relay.txt}), ou null. */
+    public RelayClient.Config relay() {
+        return RelayClient.read(toolsDir.resolve("relay.txt"));
     }
 
     /**
@@ -84,7 +97,7 @@ public final class ToolLocator {
 
     /** Appele apres un echec de yt-dlp : un site qui a change se corrige souvent par une mise a jour. */
     public synchronized boolean updateAfterFailure() {
-        if (cached == null || !cached.ytDlp().startsWith(toolsDir)) {
+        if (cached == null || cached.ytDlp() == null || !cached.ytDlp().startsWith(toolsDir)) {
             return false;
         }
         try {
