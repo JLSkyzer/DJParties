@@ -70,5 +70,6 @@
   "block.djparties.spark_machine": "Machine à spark",
   "block.djparties.water_cannon": "Lance-eau",
   "block.djparties.flame_thrower": "Lance-feu",
-  "block.djparties.confetti_cannon": "Lance-confettis"
+  "block.djparties.confetti_cannon": "Lance-confettis",
+  "itemGroup.djparties.lights": "DJParties Lumières"
 }

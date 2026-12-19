@@ -1,0 +1,7 @@
+{
+  "parent": "djparties:block/illuminant_block",
+  "textures": {
+    "all": "djparties:block/full_block/illuminant_red_block_on",
+    "particle": "djparties:block/full_block/illuminant_red_block_on"
+  }
+}

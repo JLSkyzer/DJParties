@@ -266,6 +266,7 @@ public final class DemoClient {
             case "turntable" -> turntable(mc, list);
             case "world" -> world(mc, list);
             case "regie" -> regie(mc, list);
+            case "lights" -> lights(mc, list);
             default -> throw new IllegalArgumentException("scenario inconnu : " + SCENARIO);
         }
         return list;
@@ -876,6 +877,32 @@ public final class DemoClient {
             });
         }, () -> Math.abs(mc.player.getX() - (scene.getX() + ex)) < 0.05 && Math.abs(mc.player.getZ() - (scene.getZ() + ez)) < 0.05, 1600);
         shot(mc, l, name);
+    }
+
+    // ------------------------------------------------------------------ scenario "lights" : toutes les lumieres, allumees et eteintes
+
+    private static void lights(Minecraft mc, List<Step> l) {
+        step(l, "poser toutes les lumieres (serveur), de nuit", () -> {
+            var server = mc.getSingleplayerServer();
+            server.execute(() -> {
+                ServerPlayer player = server.getPlayerList().getPlayers().get(0);
+                var level = player.serverLevel();
+                level.setDayTime(18000);
+                BlockPos b = player.blockPosition().relative(Direction.SOUTH, 6);
+                var all = new ArrayList<>(fr.killian.djparties.light.SLBlocks.TAB_ORDER);
+                for (int i = 0; i < all.size(); i++) {
+                    int row = i / 10, col = i % 10;
+                    BlockPos pos = b.offset(col * 2 - 9, 0, row * 3);
+                    level.setBlock(pos.below(), net.minecraft.world.level.block.Blocks.SMOOTH_STONE.defaultBlockState(), Block.UPDATE_ALL);
+                    level.setBlock(pos, all.get(i).getBlock().defaultBlockState(), Block.UPDATE_ALL);
+                }
+                scene = b;
+            });
+            mc.options.hideGui = true;
+        }, () -> scene != null && mc.level.getBlockState(scene.offset(-9, 0, 0)).getBlock() != net.minecraft.world.level.block.Blocks.AIR, 1500);
+        view(mc, l, "lights_1_nuit_rangee1", 0.0, 3.0, -4.0, 0.0, 0.5, 1.0);
+        view(mc, l, "lights_2_nuit_rangee3", 0.0, 3.2, 3.0, 0.0, 0.5, 7.0);
+        view(mc, l, "lights_3_gauche", -9.0, 2.2, -2.0, -6.0, 0.4, 1.0);
     }
 
     // ------------------------------------------------------------------ scenario "turntable" (plan large en 3D)

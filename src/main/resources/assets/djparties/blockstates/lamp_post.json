@@ -1,0 +1,13 @@
+{
+  "variants": {
+    "position=bottom": {
+      "model": "djparties:block/post_base"
+    },
+    "position=middle": {
+      "model": "djparties:block/post_mid"
+    },
+    "position=top": {
+      "model": "djparties:block/post_top"
+    }
+  }
+}

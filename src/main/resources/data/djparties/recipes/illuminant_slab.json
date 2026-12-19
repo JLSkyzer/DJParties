@@ -1,0 +1,21 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "a": {
+      "tag": "forge:stone"
+    },
+    "b": {
+      "item": "minecraft:glowstone"
+    }
+  },
+  "pattern": [
+    "bbb",
+    "aaa"
+  ],
+  "result": {
+    "count": 6,
+    "item": "djparties:illuminant_slab"
+  },
+  "show_notification": false
+}

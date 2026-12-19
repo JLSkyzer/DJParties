@@ -277,4 +277,60 @@ public final class RegistrationTests {
         }
         helper.succeed();
     }
+
+    // ------------------------------------------------------------------ lumieres (Simply Light) : marchent seules, sans regie
+
+    @GameTest(template = TEMPLATE)
+    public static void lampsReactToRedstoneWithoutAnyStageEquipment(GameTestHelper helper) {
+        var normal = fr.killian.djparties.light.SLBlocks.ILLUMINANTBLOCK.get();       // eteint, s'allume avec la redstone
+        var inverted = fr.killian.djparties.light.SLBlocks.ILLUMINANTBLOCK_ON.get();  // allume, s'eteint avec la redstone
+        BlockPos a = new BlockPos(1, 2, 1), b = new BlockPos(5, 2, 1);
+        helper.setBlock(a, normal);
+        helper.setBlock(b, inverted);
+        var on = fr.killian.djparties.light.blocks.LampBlock.ON;
+        if (helper.getBlockState(a).getValue(on) || !helper.getBlockState(b).getValue(on)) {
+            helper.fail("etats de depart faux");
+            return;
+        }
+        helper.setBlock(a.east(), Blocks.REDSTONE_BLOCK);
+        helper.setBlock(b.east(), Blocks.REDSTONE_BLOCK);
+        helper.runAfterDelay(3, () -> {
+            if (!helper.getBlockState(a).getValue(on) || helper.getBlockState(b).getValue(on)) {
+                helper.fail("la redstone n'a pas commute les lampes");
+                return;
+            }
+            if (helper.getBlockState(a).getLightEmission(helper.getLevel(), helper.absolutePos(a)) != 15) {
+                helper.fail("lampe allumee sans lumiere 15");
+                return;
+            }
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = TEMPLATE)
+    public static void everyLampHasAnItemALootTableAndARecipeAccount(GameTestHelper helper) {
+        var server = helper.getLevel().getServer();
+        for (var reg : fr.killian.djparties.light.SLBlocks.TAB_ORDER) {
+            String name = net.minecraftforge.registries.ForgeRegistries.BLOCKS.getKey(reg.getBlock()).getPath();
+            if (reg.getItem() == null) {
+                helper.fail("pas d'objet pour " + name);
+                return;
+            }
+            if (server.getLootData().getLootTable(new net.minecraft.resources.ResourceLocation(DJParties.MOD_ID, "blocks/" + name))
+                    == net.minecraft.world.level.storage.loot.LootTable.EMPTY) {
+                helper.fail("pas de table de butin pour " + name);
+                return;
+            }
+        }
+        if (fr.killian.djparties.light.SLBlocks.TAB_ORDER.size() != 40) {
+            helper.fail("40 lumieres attendues, " + fr.killian.djparties.light.SLBlocks.TAB_ORDER.size());
+            return;
+        }
+        long recipes = server.getRecipeManager().getRecipes().stream().filter(r -> r.getId().getNamespace().equals(DJParties.MOD_ID)).count();
+        if (recipes != 79) {
+            helper.fail("79 recettes attendues (3 du mod + 76 de lumieres), chargees : " + recipes);
+            return;
+        }
+        helper.succeed();
+    }
 }

@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    {
+      "item": "djparties:illuminant_purple_block_on"
+    }
+  ],
+  "result": {
+    "item": "djparties:illuminant_purple_block"
+  }
+}

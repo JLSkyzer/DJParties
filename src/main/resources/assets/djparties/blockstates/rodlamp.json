@@ -1,0 +1,16 @@
+{
+  "variants": {
+    "axis=x": {
+      "model": "djparties:block/rodlamp",
+      "x": 90,
+      "y": 90
+    },
+    "axis=y": {
+      "model": "djparties:block/rodlamp"
+    },
+    "axis=z": {
+      "model": "djparties:block/rodlamp",
+      "x": 90
+    }
+  }
+}

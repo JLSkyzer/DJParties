@@ -1,0 +1,20 @@
+{
+  "values": [
+    "djparties:illuminant_block",
+    "djparties:illuminant_orange_block",
+    "djparties:illuminant_magenta_block",
+    "djparties:illuminant_light_blue_block",
+    "djparties:illuminant_yellow_block",
+    "djparties:illuminant_lime_block",
+    "djparties:illuminant_pink_block",
+    "djparties:illuminant_gray_block",
+    "djparties:illuminant_light_gray_block",
+    "djparties:illuminant_cyan_block",
+    "djparties:illuminant_purple_block",
+    "djparties:illuminant_blue_block",
+    "djparties:illuminant_brown_block",
+    "djparties:illuminant_green_block",
+    "djparties:illuminant_red_block",
+    "djparties:illuminant_black_block"
+  ]
+}

@@ -1,0 +1,22 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "a": {
+      "item": "minecraft:glowstone"
+    },
+    "b": {
+      "tag": "forge:stone"
+    }
+  },
+  "pattern": [
+    "b b",
+    "aaa",
+    "b b"
+  ],
+  "result": {
+    "count": 6,
+    "item": "djparties:edge_light"
+  },
+  "show_notification": false
+}

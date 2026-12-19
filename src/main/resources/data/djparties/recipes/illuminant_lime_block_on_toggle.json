@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    {
+      "item": "djparties:illuminant_lime_block"
+    }
+  ],
+  "result": {
+    "item": "djparties:illuminant_lime_block_on"
+  }
+}

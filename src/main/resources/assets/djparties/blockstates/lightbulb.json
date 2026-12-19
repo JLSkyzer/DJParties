@@ -1,0 +1,30 @@
+{
+  "variants": {
+    "facing=down": {
+      "model": "djparties:block/lightbulb",
+      "x": 180
+    },
+    "facing=up": {
+      "model": "djparties:block/lightbulb"
+    },
+    "facing=north": {
+      "model": "djparties:block/lightbulb",
+      "x": 90
+    },
+    "facing=south": {
+      "model": "djparties:block/lightbulb",
+      "x": 90,
+      "y": 180
+    },
+    "facing=west": {
+      "model": "djparties:block/lightbulb",
+      "x": 90,
+      "y": 270
+    },
+    "facing=east": {
+      "model": "djparties:block/lightbulb",
+      "x": 90,
+      "y": 90
+    }
+  }
+}

@@ -30,5 +30,13 @@ public final class ModCreativeTabs {
                     })
                     .build());
 
+    /** Les lumieres (issues de Simply Light, MIT) : utilisables seules, sans regie. */
+    public static final RegistryObject<CreativeModeTab> LIGHTS = TABS.register("lights", () ->
+            CreativeModeTab.builder()
+                    .title(Component.translatable("itemGroup." + DJParties.MOD_ID + ".lights"))
+                    .icon(() -> new ItemStack(fr.killian.djparties.light.SLBlocks.ILLUMINANTBLOCK_ON.getItem()))
+                    .displayItems((params, output) -> fr.killian.djparties.light.SLBlocks.TAB_ORDER.forEach(block -> output.accept(block.getItem())))
+                    .build());
+
     private ModCreativeTabs() {}
 }

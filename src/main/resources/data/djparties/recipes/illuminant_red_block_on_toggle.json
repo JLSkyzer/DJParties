@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    {
+      "item": "djparties:illuminant_red_block"
+    }
+  ],
+  "result": {
+    "item": "djparties:illuminant_red_block_on"
+  }
+}

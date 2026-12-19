@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "on=false": {
+      "model": "djparties:block/illuminant_gray_block"
+    },
+    "on=true": {
+      "model": "djparties:block/illuminant_gray_block_on"
+    }
+  }
+}

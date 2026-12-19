@@ -1,0 +1,12 @@
+{
+  "parent": "djparties:block/illuminant_slab",
+  "display": {
+    "head": {
+      "translation": [
+        0,
+        14,
+        0
+      ]
+    }
+  }
+}

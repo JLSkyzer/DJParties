@@ -1,0 +1,26 @@
+{
+  "variants": {
+    "facing=down": {
+      "model": "djparties:block/floorlamp",
+      "x": 180
+    },
+    "facing=up": {
+      "model": "djparties:block/floorlamp"
+    },
+    "facing=north": {
+      "model": "djparties:block/wall_lamp",
+      "y": 180
+    },
+    "facing=south": {
+      "model": "djparties:block/wall_lamp"
+    },
+    "facing=west": {
+      "model": "djparties:block/wall_lamp",
+      "y": 90
+    },
+    "facing=east": {
+      "model": "djparties:block/wall_lamp",
+      "y": 270
+    }
+  }
+}

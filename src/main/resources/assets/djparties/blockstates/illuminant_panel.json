@@ -1,0 +1,30 @@
+{
+  "variants": {
+    "facing=down": {
+      "model": "djparties:block/illuminant_panel",
+      "x": 180
+    },
+    "facing=up": {
+      "model": "djparties:block/illuminant_panel"
+    },
+    "facing=north": {
+      "model": "djparties:block/illuminant_panel",
+      "x": 90
+    },
+    "facing=south": {
+      "model": "djparties:block/illuminant_panel",
+      "x": 90,
+      "y": 180
+    },
+    "facing=west": {
+      "model": "djparties:block/illuminant_panel",
+      "x": 90,
+      "y": 270
+    },
+    "facing=east": {
+      "model": "djparties:block/illuminant_panel",
+      "x": 90,
+      "y": 90
+    }
+  }
+}
