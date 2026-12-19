@@ -14,8 +14,10 @@ Build/tests : toujours par le lanceur (`-Build`, `-Machine minipc`), voir skill 
 
 ## Lot du 19/12
 - [x] Config serveur (sons par clé, durée max) ; barre de progression réelle ; relais de téléchargement (Docker, Caddy)
-- [x] Régie : 7 modèles 3D + blocs sans logique (en attente de validation de Killian)
-- [ ] Simply Light (MIT) à intégrer après validation ; liaison sans fil ; GUI régie temps réel multi-joueurs ; effets (particules/sons)
+- [x] Régie validée par Killian : 7 modèles, liaison sans fil (télécommande, rack, portée), console 1920x1080 temps réel multi-opérateurs, effets, 8 groupes de lumières, tempo de la platine, 4 scènes, arrêt d'urgence, droits
+- [x] Simply Light (MIT) intégré : 40 blocs, 76 recettes ; stroboscope, projecteur, boule à facettes, sol lumineux
+- [x] Pré-écoute au casque
+- [ ] Non fait / à décider : essai à plusieurs vrais joueurs ; sons propres aux machines ; recalage du tempo sur le premier temps ; synchro de phase du SYNC
 
 ## Reste à faire / à valider par Killian
 - [ ] Valider les films (`C:\Users\killi\Videos\DJParties`) : ergonomie, look, son

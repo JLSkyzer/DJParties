@@ -126,7 +126,7 @@ public final class DemoClient {
         if (SCENARIO == null || !FILM_ON || phase != Phase.RUNNING) {
             return;
         }
-        drawOverlay(event.getGuiGraphics(), "computer".equals(SCENARIO) ? 690 : 1010);
+        drawOverlay(event.getGuiGraphics(), "computer".equals(SCENARIO) ? 690 : "stage".equals(SCENARIO) ? 1030 : 1010);
     }
 
     private static void drawOverlay(net.minecraft.client.gui.GuiGraphics g, int captionY) {
@@ -137,10 +137,12 @@ public final class DemoClient {
         g.pose().translate(ox, oy, 400);
         g.pose().scale(scale, scale, 1);
         if (!caption.isEmpty()) {
-            int tw = Ui.textWidth(caption, 40);
+            boolean tight = "stage".equals(SCENARIO) && captionY >= 1000;   // la console occupe presque tout l'ecran : bandeau fin tout en bas
+            int size = tight ? 30 : 40;
+            int tw = Ui.textWidth(caption, size);
             int cx = "computer".equals(SCENARIO) && captionY < 900 ? 570 : 960; // l'ordinateur : zone vide de la liste, pas sur les reperes
-            Ui.rrect(g, cx - tw / 2 - 30, captionY, tw + 60, 60, 14, 0xE6000000);
-            Ui.text(g, caption, cx - tw / 2, captionY + 8, 40, 0xFFFFFFFF);
+            Ui.rrect(g, cx - tw / 2 - 30, captionY, tw + 60, tight ? 44 : 60, 14, 0xE6000000);
+            Ui.text(g, caption, cx - tw / 2, captionY + (tight ? 6 : 8), size, 0xFFFFFFFF);
         }
         // curseur
         int cx = (int) curX, cy = (int) curY;
@@ -1079,7 +1081,7 @@ public final class DemoClient {
         shot(mc, l, "stage_3_console_en_marche");
         pause(l, 2500);
         say(l, "Mémoriser la scène 1");
-        click(mc, l, 109, 1011);
+        click(mc, l, 109, 999);
         waitUntil(l, "scene 1 memorisee", () -> ClientState.regie.sceneSaved()[0]);
         say(l, "ARRÊT D'URGENCE : tous les effets s'arrêtent et se verrouillent");
         click(mc, l, 1690, 45);
@@ -1090,7 +1092,7 @@ public final class DemoClient {
         say(l, "Reprendre, puis rappeler la scène 1 : tout repart");
         click(mc, l, 1690, 45);
         waitUntil(l, "reprise", () -> !ClientState.regie.emergency());
-        click(mc, l, 223, 1011);
+        click(mc, l, 223, 999);
         waitUntil(l, "scene 1 rappelee", () -> net(mc).effects[0] == fr.killian.djparties.regie.Mode.ON && net(mc).effects[3] == fr.killian.djparties.regie.Mode.ON);
         pause(l, 1500);
         shot(mc, l, "stage_5_scene_rappelee");

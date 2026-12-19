@@ -12,3 +12,9 @@ Format : [date] | ce qui a mal tourné | cause | règle
 - [2026-12-18] | `makeMockServerPlayerInLevel` fait planter une diffusion `PacketDistributor.NEAR` | Joueur factice sans canal réseau | Séparer la logique d'état (testable) de la diffusion ; tester avec des UUID.
 - [2026-12-18] | La commande `-Commande` du lanceur n'accepte pas `$env:X=...` | Elle passe par cmd | Écrire `set "X=1" && .\gradlew.bat ...`.
 - [2026-12-19] | `HTTP Error 403: Forbidden` au telechargement YouTube dans le relais Docker, alors que l'IP etait residentielle et que les infos passaient | yt-dlp installe par `pip install yt-dlp` seul : ni `yt-dlp-ejs` ni moteur JavaScript pour resoudre les defis de YouTube | Installer `yt-dlp[default]` et `deno` ; ne pas conclure « IP bloquee » avant d'avoir teste depuis la meme IP avec la meme installation.
+
+[2026-12-19] | GameTests de la regie : 4 echecs "etat partage" | les tests d'un meme lot tournent en parallele sur un seul serveur et la regie a de l'etat statique (operateurs ouverts, reglages) ; les joueurs factices (FakePlayer) ne sont pas dans la liste du serveur | un lot (`batch`) par test qui touche l'etat statique ; une fonction de recherche de joueur remplacable pour les tests
+[2026-12-19] | Blocs poses dans un GameTest a y=1 remplacaient le sol | le gabarit "plancher" a son sol a y=1 | poser a y=2 ou plus
+[2026-12-19] | Fermer un ecran de menu avec `setScreen(null)` laisse le menu ouvert cote serveur | seul `player.closeContainer()` envoie le paquet de fermeture | dans les scenarios de film, fermer par `closeContainer()`
+[2026-12-19] | Caractere "→" affiche comme un carre dans l'interface | la police du mod n'a pas ce glyphe | rester sur l'ASCII et les accents latins dans les textes de l'interface
+[2026-12-19] | `trackId` de demonstration "demo" a fait planter le client | `AudioCache` n'accepte que des UUID | utiliser un UUID, meme pour un faux son

@@ -16,10 +16,35 @@ Usage privé (serveur d'amis) : le téléchargement depuis YouTube et consorts n
 `config/djparties-common.toml` (créé au premier démarrage) : `maxTracksPerUsb` (30 par défaut, 1 à 1000) et `maxTrackMinutes` (5 par défaut, 1 à 10 :
 chaque minute pèse ~10 Mo de mémoire chez chaque auditeur). Les valeurs du serveur sont envoyées aux clients (compteur « x / N » de l'ordinateur).
 
-## Régie (modèles, sans logique pour l'instant)
+## Régie
 
-Console de régie (2 blocs : écran + clavier à gauche, contrôleur incliné à droite), rack de liaison sans fil, machine à fumée, machine à spark, lance-eau,
-lance-feu, lance-confettis. Générés par `tools/gen_regie.py` ; scénario de captures : `runClient -Pdemo=regie`.
+**Console de régie** (2 blocs : écran + clavier à gauche, contrôleur à droite) : clic droit pour l'ouvrir. Elle pilote, sans fil, des appareils liés :
+machines (fumée, spark, lance-eau, lance-feu, lance-confettis, toutes illimitées), lumières (celles de la section suivante, stroboscope, projecteur,
+boule à facettes, sol lumineux) et la platine (qui donne le tempo). Un **rack de liaison** étend la portée.
+
+* **Lier un appareil** : clic droit sur la console avec la **télécommande de liaison** (elle retient cette régie), puis clic droit sur chaque appareil ;
+  un second clic le délie. Portée par défaut : 64 blocs de la console, 128 blocs d'un rack (lui-même à portée).
+* **Effets** : OFF, ON, TEMPS (à chaque temps de la musique), MESURE (tous les 4 temps). Une machine en ON s'arrête seule après 120 s (réglable).
+* **Lumières** : 8 groupes, modes OFF, ON, TEMPS (flash), ALTERNÉ (un temps sur deux), STROBO. Un sol lumineux en TEMPS reste allumé et change de motif à chaque temps.
+* **4 scènes** mémorisables (état des 8 groupes et des 5 effets), **arrêt d'urgence** (coupe et verrouille tous les effets).
+* **Plusieurs opérateurs** en même temps : le serveur décide de tout et envoie l'état à chaque console ouverte (au plus 10 fois par seconde, et au moins une fois par seconde) ;
+  le journal nomme celui qui a fait chaque changement. Droits : le propriétaire (ou un opérateur du serveur) gère ; il peut inviter des joueurs ou ouvrir à tous.
+* **Sécurité** : les machines n'envoient que des particules et des sons ; elles ne posent, ne cassent et n'enflamment aucun bloc. Le lance-feu ne blesse les créatures que si
+  `flameHurts = true` dans la config. Les effets repartent éteints après un redémarrage.
+* **Limites connues** : le tempo vient du BPM de la piste (grille comptée depuis le début de la piste, non recalée sur le premier temps réel) ;
+  les machines n'ont pas de son propre (sons du jeu) ; non essayé à plusieurs vrais joueurs sur un serveur hébergé.
+
+Les modèles 3D sont générés par `tools/gen_regie.py` ; les scénarios de captures : `runClient -Pdemo=regie`, `-Pdemo=lights`, `-Pdemo=stage` (régie pilotée à la souris, avec `-Pfilm` pour un film).
+
+## Lumières (Simply Light, licence MIT)
+
+40 blocs repris de [Simply Light](https://github.com/Flanks255/simplylight) (branche 1.20.1-forge, MIT : voir `licenses/SimplyLight-MIT.txt`) : blocs, dalles, panneaux, lampes murales, tiges,
+ampoules, bandeaux, lampadaire, en 16 couleurs, réactifs à la redstone. Ils fonctionnent **sans aucune régie** (décoration fonctionnelle) ; liés à une régie, ils se pilotent par groupes.
+
+## Pré-écoute (casque)
+
+Bouton **CASQUE** en haut de chaque voie de la platine : tant qu'il est enfoncé, le DJ entend cette voie seule (après égaliseur et effets, sans crossfader ni atténuation de distance) ;
+les auditeurs n'entendent rien de différent. Il se relâche à la fermeture de l'écran.
 
 ## Architecture audio
 

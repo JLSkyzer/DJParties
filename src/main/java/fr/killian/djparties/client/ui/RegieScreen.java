@@ -26,10 +26,10 @@ import org.lwjgl.glfw.GLFW;
 public class RegieScreen extends AbstractContainerScreen<RegieMenu> {
     private static final int EFFECTS_X = 40, EFFECTS_Y = 110, CARD_W = 200, CARD_GAP = 12, CARD_H = 306;
     private static final int LIGHTS_X = 40, LIGHTS_Y = 440, LIGHTS_W = 1060, LIGHT_ROW_H = 54;
-    private static final int SCENES_X = 40, SCENES_Y = 960;
+    private static final int SCENES_X = 40, SCENES_Y = 948;
     private static final int DEV_X = 1140, DEV_Y = 110, DEV_W = 740, DEV_H = 560, DEV_ROW_H = 58;
     private static final int LOG_X = 1140, LOG_Y = 690, LOG_W = 740, LOG_H = 160;
-    private static final int ACCESS_X = 1140, ACCESS_Y = 870, ACCESS_W = 740, ACCESS_H = 170;
+    private static final int ACCESS_X = 1140, ACCESS_Y = 870, ACCESS_W = 740, ACCESS_H = 150;
     private static final String[] MODE_KEYS = {"off", "on", "beat", "bar", "alt", "strobe"};
 
     private record Hit(int x, int y, int w, int h, Runnable action) {
