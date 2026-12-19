@@ -92,9 +92,18 @@ public final class TrackDownloader {
 
     record VideoInfo(String title, long durationSeconds) {}
 
+    /** Options de base + cookies/proxy poses par l'hebergeur + l'adresse. */
+    private List<String> withExtras(List<String> base, URI url) {
+        List<String> all = new java.util.ArrayList<>(base);
+        all.addAll(locator.extraArgs());
+        all.add("--");
+        all.add(url.toString());
+        return all;
+    }
+
     private VideoInfo fetchInfo(Tools tools, URI url) throws DownloadException {
-        List<String> cmd = List.of(tools.ytDlp().toString(), "--ignore-config", "--no-playlist", "--playlist-items", "1",
-                "--no-warnings", "--skip-download", "--print", "%(duration)s\t%(title)s\t%(is_live)s", "--", url.toString());
+        List<String> cmd = withExtras(List.of(tools.ytDlp().toString(), "--ignore-config", "--no-playlist", "--playlist-items", "1",
+                "--no-warnings", "--skip-download", "--print", "%(duration)s\t%(title)s\t%(is_live)s"), url);
         ProcessRunner.Result r = ProcessRunner.run(cmd, INFO_TIMEOUT, 1 << 16);
         if (r.exitCode() != 0) {
             // yt-dlp se corrige souvent par une mise a jour quand un site change : un essai de plus apres mise a jour.
@@ -121,9 +130,9 @@ public final class TrackDownloader {
     }
 
     private Path downloadAudio(Tools tools, URI url, Path tmp) throws DownloadException, IOException {
-        List<String> cmd = List.of(tools.ytDlp().toString(), "--ignore-config", "--no-playlist", "--playlist-items", "1",
+        List<String> cmd = withExtras(List.of(tools.ytDlp().toString(), "--ignore-config", "--no-playlist", "--playlist-items", "1",
                 "--no-warnings", "-f", "bestaudio/best", "--max-filesize", "100M", "--no-mtime",
-                "-o", tmp.resolve("source.%(ext)s").toString(), "--", url.toString());
+                "-o", tmp.resolve("source.%(ext)s").toString()), url);
         ProcessRunner.Result r = ProcessRunner.run(cmd, DOWNLOAD_TIMEOUT, 1 << 16);
         if (r.exitCode() != 0) {
             throw new DownloadException(DownloadException.FAILED, "yt-dlp : " + r.stderrTail());

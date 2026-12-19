@@ -27,6 +27,7 @@ DJ ──MixUpdate──► serveur (valide : pistes de la clé, bornes, cadence
 
 * **yt-dlp** : trouvé dans `<jeu>/djparties/tools/` ou le PATH, sinon téléchargé automatiquement depuis les versions officielles de GitHub ; mis à jour s'il a plus de 7 jours ou après un échec.
 * **ffmpeg** : dans `<jeu>/djparties/tools/` ou le PATH, sinon téléchargé automatiquement au premier ajout (binaire statique ~29 Mo, Windows/Linux/macOS, x64 et arm64). Un hébergeur sans accès à github.com : déposer `ffmpeg` (et `yt-dlp`) dans `djparties/tools/` par FTP.
+* **YouTube refuse souvent les IP d'hébergeurs (HTTP 403).** Remèdes, dans `djparties/tools/` : `cookies.txt` (format Netscape, exporté d'un navigateur connecté ; utiliser un compte jetable) et/ou `proxy.txt` (une ligne, `http://utilisateur:mdp@hote:port`). Les autres sites (SoundCloud, Bandcamp…) ne sont pas concernés au même degré (non vérifié depuis un hébergeur).
 * Adresses acceptées : https uniquement, sites de la liste `UrlPolicy.ALLOWED_DOMAINS` (YouTube, SoundCloud, Bandcamp, Vimeo, Dailymotion, Twitch, Mixcloud, archive.org).
 
 ## Construire et tester

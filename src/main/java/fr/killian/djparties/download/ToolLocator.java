@@ -55,6 +55,33 @@ public final class ToolLocator {
         return cached;
     }
 
+    /**
+     * Options facultatives de yt-dlp posees par l'hebergeur dans le dossier du mod : {@code cookies.txt} (format Netscape,
+     * exporte d'un navigateur connecte) et {@code proxy.txt} (une ligne, ex. http://utilisateur:mdp@hote:port).
+     * YouTube refuse souvent les adresses de centres de donnees (HTTP 403) ; ce sont les deux remedes usuels.
+     */
+    public List<String> extraArgs() {
+        List<String> args = new java.util.ArrayList<>();
+        Path cookies = toolsDir.resolve("cookies.txt");
+        if (Files.isRegularFile(cookies)) {
+            args.add("--cookies");
+            args.add(cookies.toString());
+        }
+        Path proxy = toolsDir.resolve("proxy.txt");
+        if (Files.isRegularFile(proxy)) {
+            try {
+                String line = Files.readString(proxy).strip();
+                if (!line.isEmpty() && !line.contains("\n")) {
+                    args.add("--proxy");
+                    args.add(line);
+                }
+            } catch (IOException ignored) {
+                // fichier illisible : on continue sans proxy
+            }
+        }
+        return args;
+    }
+
     /** Appele apres un echec de yt-dlp : un site qui a change se corrige souvent par une mise a jour. */
     public synchronized boolean updateAfterFailure() {
         if (cached == null || !cached.ytDlp().startsWith(toolsDir)) {
