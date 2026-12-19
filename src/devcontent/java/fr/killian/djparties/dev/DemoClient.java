@@ -85,6 +85,7 @@ public final class DemoClient {
     private static BlockPos computerPos;
     private static BlockPos turntablePos;
     private static long lastNanos = System.nanoTime();
+    private static boolean progressShot;
 
     // souris virtuelle (grille 1920 x 1080) et legende
     private static double curX = 960, curY = 540, tgtX = 960, tgtY = 540, speed = 1e9;
@@ -201,6 +202,14 @@ public final class DemoClient {
             }
             case RUNNING -> {
                 run(mc, dt);
+                var st = ClientState.status;
+                if ("computer".equals(SCENARIO) && !progressShot && st != null && !st.error() && !st.done() && st.percent() >= 20 && st.percent() <= 90) {
+                    progressShot = true; // la barre en cours de route, prise au moment ou elle passe
+                    try (var image = Screenshot.takeScreenshot(mc.getMainRenderTarget())) {
+                        image.writeToFile(shotsDir.resolve("computer_4_progress.png"));
+                        LOGGER.info("[demo] capture computer_4_progress a {} % ({})", st.percent(), st.key());
+                    }
+                }
                 if (film != null && phase == Phase.RUNNING) {
                     MixState mix = null;
                     String a = "", b = "";
@@ -477,6 +486,7 @@ public final class DemoClient {
         }, () -> true, 1200);
         click(mc, l, 1768, 248);
         waitUntil(l, "son ajoute par yt-dlp", () -> tracks().size() == 5 && tracks().stream().anyMatch(t -> t.title().contains("Me at the zoo")));
+        check(l, "la barre de progression a ete vue entre 20 et 90 %", () -> progressShot);
         say(l, "Fait : 5 minutes maximum, audio seulement");
         shot(mc, l, "computer_5_added");
         pause(l, 2500);

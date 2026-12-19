@@ -192,9 +192,11 @@ public final class Packets {
     // ---------- serveur -> client ----------
 
     /** La bibliotheque de la cle et les balises de CE joueur (idPiste -> 4 positions, -1 = vide). */
-    public record LibrarySync(UUID usbId, List<TrackInfo> tracks, Map<String, long[]> cues) {
+    public record LibrarySync(UUID usbId, List<TrackInfo> tracks, Map<String, long[]> cues, int maxTracks, int maxMinutes) {
         void encode(FriendlyByteBuf buf) {
             buf.writeUUID(usbId);
+            buf.writeVarInt(maxTracks);
+            buf.writeVarInt(maxMinutes);
             buf.writeVarInt(tracks.size());
             for (TrackInfo t : tracks) {
                 buf.writeUtf(t.id(), 40);
@@ -211,6 +213,8 @@ public final class Packets {
 
         static LibrarySync decode(FriendlyByteBuf buf) {
             UUID usb = buf.readUUID();
+            int maxTracks = buf.readVarInt();
+            int maxMinutes = buf.readVarInt();
             int n = buf.readVarInt();
             List<TrackInfo> tracks = new ArrayList<>();
             Map<String, long[]> cues = new HashMap<>();
@@ -223,20 +227,21 @@ public final class Packets {
                 }
                 cues.put(t.id(), c);
             }
-            return new LibrarySync(usb, tracks, cues);
+            return new LibrarySync(usb, tracks, cues, maxTracks, maxMinutes);
         }
     }
 
-    /** Etat d'un telechargement : une etape (stage) ou une erreur (cle de traduction). */
-    public record DownloadStatus(String key, boolean error, boolean done) {
+    /** Etat d'un telechargement : une etape (stage) ou une erreur (cle de traduction), et l'avancement global 0 a 100. */
+    public record DownloadStatus(String key, boolean error, boolean done, int percent) {
         void encode(FriendlyByteBuf buf) {
             buf.writeUtf(key, 100);
             buf.writeBoolean(error);
             buf.writeBoolean(done);
+            buf.writeVarInt(percent);
         }
 
         static DownloadStatus decode(FriendlyByteBuf buf) {
-            return new DownloadStatus(buf.readUtf(100), buf.readBoolean(), buf.readBoolean());
+            return new DownloadStatus(buf.readUtf(100), buf.readBoolean(), buf.readBoolean(), buf.readVarInt());
         }
     }
 

@@ -26,9 +26,22 @@ class TrackDownloaderE2ETest {
         TrackDownloader dl = new TrackDownloader(new ToolLocator(Path.of(toolsDir)), tmp.resolve("work"));
         UsbLibrary lib = new UsbLibrary(tmp.resolve("usb"));
         List<TrackDownloader.Stage> stages = new ArrayList<>();
-        TrackInfo t = dl.download(System.getenv().getOrDefault("DJ_E2E_URL", "https://www.youtube.com/watch?v=jNQXAC9IVRw"), lib, stages::add);
+        List<Integer> percents = new ArrayList<>();
+        TrackInfo t = dl.download(System.getenv().getOrDefault("DJ_E2E_URL", "https://www.youtube.com/watch?v=jNQXAC9IVRw"), lib, (st, pc) -> {
+            if (stages.isEmpty() || stages.get(stages.size() - 1) != st) {
+                stages.add(st);
+            }
+            percents.add(pc);
+        });
+        System.out.println("AVANCEMENT : " + percents);
+        for (int i = 1; i < percents.size(); i++) {
+            assertTrue(percents.get(i) >= percents.get(i - 1), "l'avancement ne recule jamais : " + percents);
+        }
+        assertEquals(100, percents.get(percents.size() - 1));
+        assertTrue(percents.stream().anyMatch(p -> p > TrackDownloader.DOWNLOAD_FROM && p < TrackDownloader.DOWNLOAD_TO),
+                "yt-dlp a donne au moins une valeur intermediaire : " + percents);
         System.out.println("PISTE : " + t + " etapes " + stages);
-        assertTrue(t.durationMs() > 1000 && t.durationMs() <= Limits.MAX_DURATION_MS);
+        assertTrue(t.durationMs() > 1000 && t.durationMs() <= Limits.maxDurationMs());
         assertFalse(t.title().isBlank());
         assertTrue(Files.size(lib.audioPath(t.id())) > 10_000);
         assertEquals(t.durationMs() / 100, lib.readWave(t.id()).length, 2);
@@ -43,7 +56,7 @@ class TrackDownloaderE2ETest {
         UsbLibrary lib = new UsbLibrary(tmp.resolve("usb2"));
         // Big Buck Bunny (~10 min) : doit etre refuse pour sa duree, sans rien telecharger.
         DownloadException e = assertThrows(DownloadException.class,
-                () -> dl.download("https://www.youtube.com/watch?v=aqz-KE-bpKQ", lib, s -> {}));
+                () -> dl.download("https://www.youtube.com/watch?v=aqz-KE-bpKQ", lib, (st, pc) -> {}));
         assertEquals(DownloadException.TOO_LONG, e.translationKey);
         assertFalse(Files.exists(tmp.resolve("work")), "rien n'a ete telecharge");
     }

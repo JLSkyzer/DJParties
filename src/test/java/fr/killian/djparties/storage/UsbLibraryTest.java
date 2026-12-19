@@ -40,8 +40,8 @@ class UsbLibraryTest {
     @Test
     void durationLimitIsEnforcedAtCommit() throws Exception {
         UsbLibrary lib = new UsbLibrary(tmp.resolve("usb"));
-        assertEquals(Reason.TOO_LONG, reasonOf(() -> add(lib, "long", Limits.MAX_DURATION_MS + 1)));
-        add(lib, "pile 5 min", Limits.MAX_DURATION_MS);
+        assertEquals(Reason.TOO_LONG, reasonOf(() -> add(lib, "long", Limits.maxDurationMs() + 1)));
+        add(lib, "pile 5 min", Limits.maxDurationMs());
         assertEquals(1, lib.list().size());
     }
 
@@ -51,7 +51,7 @@ class UsbLibraryTest {
         String id = UsbLibrary.newTrackId();
         Files.createDirectories(tmp.resolve("usb"));
         Files.write(lib.stagingPath(id), new byte[]{1});
-        assertEquals(Reason.TOO_LONG, reasonOf(() -> lib.commit(id, "x", Limits.MAX_DURATION_MS + 1, 0, null)));
+        assertEquals(Reason.TOO_LONG, reasonOf(() -> lib.commit(id, "x", Limits.maxDurationMs() + 1, 0, null)));
         assertFalse(Files.exists(lib.stagingPath(id)));
         assertTrue(lib.list().isEmpty());
     }
@@ -59,10 +59,37 @@ class UsbLibraryTest {
     @Test
     void libraryFullIsRefused() throws Exception {
         UsbLibrary lib = new UsbLibrary(tmp.resolve("usb"));
-        for (int i = 0; i < Limits.MAX_TRACKS_PER_USB; i++) {
+        for (int i = 0; i < Limits.maxTracksPerUsb(); i++) {
             add(lib, "t" + i, 1000);
         }
         assertEquals(Reason.LIBRARY_FULL, reasonOf(() -> add(lib, "de trop", 1000)));
+    }
+
+    @Test
+    void theConfiguredLimitIsUsedNotAFixedThirty() throws Exception {
+        Limits.set(45, 5);
+        try {
+            UsbLibrary lib = new UsbLibrary(tmp.resolve("usb"));
+            for (int i = 0; i < 45; i++) {
+                add(lib, "t" + i, 1000);
+            }
+            assertEquals(45, lib.list().size());
+            assertEquals(Reason.LIBRARY_FULL, reasonOf(() -> add(lib, "de trop", 1000)));
+        } finally {
+            Limits.reset();
+        }
+    }
+
+    @Test
+    void theConfiguredDurationIsUsed() throws Exception {
+        Limits.set(30, 8);
+        try {
+            UsbLibrary lib = new UsbLibrary(tmp.resolve("usb"));
+            add(lib, "7 min", 7 * 60_000L);
+            assertEquals(Reason.TOO_LONG, reasonOf(() -> add(lib, "9 min", 9 * 60_000L)));
+        } finally {
+            Limits.reset();
+        }
     }
 
     @Test

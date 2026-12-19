@@ -83,7 +83,7 @@ class RelayClientTest {
 
     @Test
     void audioLandsInsideTheWorkFolderWhateverTheHeaderSays() throws Exception {
-        Path file = client.download(URI.create("https://youtu.be/x"), dir);
+        Path file = client.download(URI.create("https://youtu.be/x"), dir, f -> {});
         assertEquals(dir, file.getParent());
         assertTrue(file.getFileName().toString().startsWith("source."));
         assertEquals("OggS-fake-audio", Files.readString(file));
@@ -103,5 +103,16 @@ class RelayClientTest {
         assertNotNull(RelayClient.read(f), "http en local : accepte (essais)");
         Files.writeString(f, "https://dj.exemple.fr\n");
         assertNull(RelayClient.read(f), "jeton manquant");
+    }
+
+    @Test
+    void downloadReportsProgressUpToOne() throws Exception {
+        java.util.List<Double> seen = new java.util.ArrayList<>();
+        client.download(URI.create("https://youtu.be/x"), dir, seen::add);
+        assertFalse(seen.isEmpty());
+        assertEquals(1.0, seen.get(seen.size() - 1), 1e-9);
+        for (int i = 1; i < seen.size(); i++) {
+            assertTrue(seen.get(i) >= seen.get(i - 1), "l'avancement ne recule jamais");
+        }
     }
 }

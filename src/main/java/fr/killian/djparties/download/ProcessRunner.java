@@ -17,6 +17,12 @@ final class ProcessRunner {
     }
 
     static Result run(List<String> command, Duration timeout, int maxStdoutBytes) throws DownloadException {
+        return run(command, timeout, maxStdoutBytes, null);
+    }
+
+    /** Comme {@link #run(List, Duration, int)}, et {@code onLine} recoit chaque ligne de stdout des qu'elle est ecrite (suivi d'avancement). */
+    static Result run(List<String> command, Duration timeout, int maxStdoutBytes, java.util.function.Consumer<String> onLine)
+            throws DownloadException {
         Process process;
         try {
             process = new ProcessBuilder(command).start();
@@ -34,6 +40,7 @@ final class ProcessRunner {
             Thread outThread = new Thread(() -> {
                 try (InputStream in = process.getInputStream()) {
                     byte[] buf = new byte[65536];
+                    StringBuilder line = new StringBuilder();
                     int n;
                     while ((n = in.read(buf)) > 0) {
                         if (out.size() + n > maxStdoutBytes) {
@@ -41,6 +48,18 @@ final class ProcessRunner {
                             return;
                         }
                         out.write(buf, 0, n);
+                        if (onLine != null) {
+                            for (char c : new String(buf, 0, n, StandardCharsets.UTF_8).toCharArray()) {
+                                if (c == '\n' || c == '\r') {
+                                    if (line.length() > 0) {
+                                        onLine.accept(line.toString());
+                                        line.setLength(0);
+                                    }
+                                } else if (line.length() < 500) {
+                                    line.append(c);
+                                }
+                            }
+                        }
                     }
                 } catch (IOException ignored) {
                     // processus tue : fin normale de la lecture

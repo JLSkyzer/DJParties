@@ -98,9 +98,11 @@ class PacketsTest {
         FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
         var track = new fr.killian.djparties.storage.TrackInfo(UUID.randomUUID().toString(), "Titre accentué é", 61_000, 123.5, 999_999);
         UUID usb = UUID.randomUUID();
-        new Packets.LibrarySync(usb, List.of(track), Map.of(track.id(), new long[]{1, -1, 3, -1})).encode(buf);
+        new Packets.LibrarySync(usb, List.of(track), Map.of(track.id(), new long[]{1, -1, 3, -1}), 250, 8).encode(buf);
         var sync = Packets.LibrarySync.decode(buf);
         assertEquals(usb, sync.usbId());
+        assertEquals(250, sync.maxTracks());
+        assertEquals(8, sync.maxMinutes());
         assertEquals(track, sync.tracks().get(0));
         assertArrayEquals(new long[]{1, -1, 3, -1}, sync.cues().get(track.id()));
 
@@ -117,5 +119,16 @@ class PacketsTest {
         assertEquals(4, chunk.index());
         assertEquals(9, chunk.total());
         assertArrayEquals(data, chunk.data());
+    }
+
+    @Test
+    void downloadStatusCarriesThePercent() {
+        FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
+        new Packets.DownloadStatus("djparties.stage.downloading", false, false, 37).encode(buf);
+        var back = Packets.DownloadStatus.decode(buf);
+        assertEquals("djparties.stage.downloading", back.key());
+        assertEquals(37, back.percent());
+        assertFalse(back.error());
+        assertEquals(0, buf.readableBytes());
     }
 }

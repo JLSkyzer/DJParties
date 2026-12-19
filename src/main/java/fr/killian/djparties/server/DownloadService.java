@@ -62,17 +62,30 @@ public final class DownloadService {
         UUID playerId = player.getUUID();
         MinecraftServer server = player.getServer();
         if (!ACTIVE.add(playerId)) {
-            status(player, DownloadException.BUSY, true, false);
+            status(player, DownloadException.BUSY, true, false, 0);
             return;
         }
-        status(player, "djparties.stage.queued", false, false);
+        status(player, "djparties.stage.queued", false, false, 0);
         executor.execute(() -> {
             try {
-                var track = dl.download(url, DJStorage.usb(usbId),
-                        stage -> server.execute(() -> status(server, playerId, "djparties.stage." + stage.name().toLowerCase(), false, false)));
+                long[] lastSent = {0};
+                int[] lastPercent = {-1};
+                String[] lastKey = {""};
+                var track = dl.download(url, DJStorage.usb(usbId), (stage, percent) -> {
+                    String key = "djparties.stage." + stage.name().toLowerCase();
+                    long now = System.currentTimeMillis();
+                    // Un message par changement d'etape, sinon au plus 4 par seconde et seulement si le pourcentage a bouge.
+                    if (key.equals(lastKey[0]) && (percent == lastPercent[0] || now - lastSent[0] < 250)) {
+                        return;
+                    }
+                    lastKey[0] = key;
+                    lastPercent[0] = percent;
+                    lastSent[0] = now;
+                    server.execute(() -> status(server, playerId, key, false, false, percent));
+                });
                 LOGGER.info("[DJParties] {} a ajoute « {} » ({} ms) a la cle {}", player.getGameProfile().getName(), track.title(), track.durationMs(), usbId);
                 server.execute(() -> {
-                    status(server, playerId, "djparties.stage.done", false, true);
+                    status(server, playerId, "djparties.stage.done", false, true, 100);
                     ServerPlayer p = server.getPlayerList().getPlayer(playerId);
                     if (p != null) {
                         LibraryService.sendLibrary(p, usbId);
@@ -80,25 +93,25 @@ public final class DownloadService {
                 });
             } catch (DownloadException e) {
                 LOGGER.warn("[DJParties] telechargement refuse ({}) : {}", e.translationKey, e.getMessage());
-                server.execute(() -> status(server, playerId, e.translationKey, true, false));
+                server.execute(() -> status(server, playerId, e.translationKey, true, false, 0));
             } catch (RuntimeException e) {
                 LOGGER.error("[DJParties] telechargement : erreur inattendue", e);
-                server.execute(() -> status(server, playerId, DownloadException.FAILED, true, false));
+                server.execute(() -> status(server, playerId, DownloadException.FAILED, true, false, 0));
             } finally {
                 ACTIVE.remove(playerId);
             }
         });
     }
 
-    private static void status(MinecraftServer server, UUID playerId, String key, boolean error, boolean done) {
+    private static void status(MinecraftServer server, UUID playerId, String key, boolean error, boolean done, int percent) {
         ServerPlayer p = server.getPlayerList().getPlayer(playerId);
         if (p != null) {
-            status(p, key, error, done);
+            status(p, key, error, done, percent);
         }
     }
 
-    private static void status(ServerPlayer player, String key, boolean error, boolean done) {
-        ModNetwork.CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), new Packets.DownloadStatus(key, error, done));
+    private static void status(ServerPlayer player, String key, boolean error, boolean done, int percent) {
+        ModNetwork.CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), new Packets.DownloadStatus(key, error, done, percent));
     }
 
     private static void deleteContents(Path dir) {

@@ -39,6 +39,8 @@ public class ComputerScreen extends AbstractContainerScreen<ComputerMenu> {
     private long selectedMs = -1;
     private boolean draggingWave;
     private int scroll;
+    private float shownPercent;
+    private long lastFrameNs;
     private String armedDeleteId;
     private long armedDeleteAt;
     private double mouseX;
@@ -107,7 +109,7 @@ public class ComputerScreen extends AbstractContainerScreen<ComputerMenu> {
         Ui.text(g, "DJParties", 68, 14, 40, Ui.TEXT);
         Ui.text(g, I18n.get("djparties.computer.subtitle"), 290, 26, 26, Ui.MUTED);
         String usb = lib == null ? "..." : lib.usbId().toString().substring(0, 8);
-        String info = I18n.get("djparties.computer.usb", usb, tracks.size(), Limits.MAX_TRACKS_PER_USB);
+        String info = I18n.get("djparties.computer.usb", usb, tracks.size(), lib == null ? Limits.maxTracksPerUsb() : lib.maxTracks());
         Ui.textRight(g, info, 1500, 26, 28, Ui.TEXT);
         button(g, 1560, 14, 320, 52, I18n.get("djparties.computer.eject"), 0xFF3B2430, true,
                 () -> ModNetwork.CHANNEL.sendToServer(new Packets.EjectUsb()));
@@ -195,9 +197,44 @@ public class ComputerScreen extends AbstractContainerScreen<ComputerMenu> {
         if (st != null) {
             int color = st.error() ? Ui.BAD : st.done() ? Ui.GOOD : Ui.ACCENT;
             String msg = I18n.get(st.key());
-            Ui.text(g, Ui.fit(msg, 28, SIDE_W - 64), SIDE_X + 32, 308, 28, color);
+            if (st.error()) {
+                Ui.text(g, Ui.fit(msg, 28, SIDE_W - 64), SIDE_X + 32, 296, 28, color);
+                shownPercent = 0;
+            } else {
+                drawProgress(g, st, msg, color);
+            }
         }
-        Ui.text(g, I18n.get("djparties.computer.add.limit", Limits.MAX_DURATION_MS / 60000), SIDE_X + 32, 360, 24, Ui.MUTED);
+        ClientState.Library lib = ClientState.library;
+        long minutes = lib == null ? Limits.maxDurationMs() / 60000 : lib.maxMinutes();
+        Ui.text(g, I18n.get("djparties.computer.add.limit", minutes), SIDE_X + 32, 372, 24, Ui.MUTED);
+    }
+
+    /** Barre d'avancement : etape et pourcentage au-dessus, barre qui rattrape la valeur du serveur, reflet qui glisse tant que ca travaille. */
+    private void drawProgress(GuiGraphics g, ClientState.Status st, String msg, int color) {
+        long now = System.nanoTime();
+        float dt = lastFrameNs == 0 ? 0 : Math.min(0.1f, (now - lastFrameNs) / 1e9f);
+        lastFrameNs = now;
+        float target = st.done() ? 100 : st.percent();
+        if (target < shownPercent - 5) {
+            shownPercent = target; // un nouveau telechargement recommence a zero
+        }
+        shownPercent += (target - shownPercent) * Math.min(1f, dt * 8f);
+        int x = SIDE_X + 32, y = 338, w = SIDE_W - 64, h = 20;
+        Ui.text(g, Ui.fit(msg, 28, w - 120), x, 298, 28, color);
+        Ui.textRight(g, Math.round(shownPercent) + " %", x + w, 298, 28, color);
+        Ui.rrect(g, x, y, w, h, 10, 0xFF0B0D12);
+        int fill = Math.max(0, Math.round(w * shownPercent / 100f));
+        if (fill >= 14) {
+            Ui.rrect(g, x, y, fill, h, 10, color);
+            if (!st.done()) {
+                float phase = (System.currentTimeMillis() % 1400) / 1400f;
+                int hx = x + (int) (phase * (fill + 120)) - 120;
+                int x0 = Math.max(x + 8, hx), x1 = Math.min(x + fill - 8, hx + 120);
+                if (x1 > x0) {
+                    Ui.rect(g, x0, y + 3, x1 - x0, h - 6, 0x55FFFFFF);
+                }
+            }
+        }
     }
 
     private void drawDetails(GuiGraphics g, TrackInfo selected) {

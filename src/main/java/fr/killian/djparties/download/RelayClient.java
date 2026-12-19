@@ -78,7 +78,7 @@ public final class RelayClient {
     }
 
     /** Telecharge l'audio dans {@code tmp} (fichier {@code source.<ext>}) et le rend. */
-    Path download(URI url, Path tmp) throws DownloadException, IOException {
+    Path download(URI url, Path tmp, java.util.function.DoubleConsumer onFraction) throws DownloadException, IOException {
         try {
             HttpResponse<InputStream> r = HTTP.send(request("/api/audio", url, Duration.ofMinutes(5)), HttpResponse.BodyHandlers.ofInputStream());
             if (r.statusCode() != 200) {
@@ -89,6 +89,7 @@ public final class RelayClient {
             String ext = r.headers().firstValue("X-Ext").orElse("bin").replaceAll("[^A-Za-z0-9]", "");
             Path target = tmp.resolve("source." + (ext.isEmpty() ? "bin" : ext));
             // Le relais plafonne deja a 100 Mo : on ne lui fait pas confiance pour autant.
+            long expected = r.headers().firstValueAsLong("Content-Length").orElse(-1);
             try (InputStream in = r.body(); java.io.OutputStream out = Files.newOutputStream(target)) {
                 byte[] buffer = new byte[1 << 16];
                 long total = 0;
@@ -98,6 +99,9 @@ public final class RelayClient {
                         throw new DownloadException(DownloadException.FAILED, "fichier du relais trop gros");
                     }
                     out.write(buffer, 0, n);
+                    if (expected > 0) {
+                        onFraction.accept((double) total / expected);
+                    }
                 }
             }
             return target;

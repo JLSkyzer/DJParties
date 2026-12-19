@@ -25,12 +25,61 @@ import java.util.stream.Stream;
 public final class TrackDownloader {
     public enum Stage { CHECKING, DOWNLOADING, CONVERTING, ANALYZING, DONE }
 
+    /**
+     * Avancement : l'etape et un pourcentage GLOBAL de 0 a 100. Repartition : verification 0-10, telechargement 10-60,
+     * conversion 60-88, analyse 88-99, fini 100.
+     */
+    @FunctionalInterface
+    public interface Progress {
+        void update(Stage stage, int percent);
+    }
+
+    static final int DOWNLOAD_FROM = 10, DOWNLOAD_TO = 60, CONVERT_TO = 88, ANALYZE_TO = 99;
+
+    static int between(int from, int to, double fraction) {
+        return from + (int) Math.round((to - from) * Math.max(0, Math.min(1, fraction)));
+    }
+
+    /** Avancement du telechargement d'apres une ligne {@code DJP:<octets recus>:<total>:<total estime>} de yt-dlp ; -1 si illisible. */
+    static double parseYtDlpProgress(String line) {
+        if (!line.startsWith("DJP:")) {
+            return -1;
+        }
+        String[] p = line.split(":");
+        try {
+            double done = Double.parseDouble(p[1].trim());
+            for (int i = 2; i <= 3 && i < p.length; i++) {
+                String t = p[i].trim();
+                if (!t.equals("NA") && !t.equals("None") && !t.isEmpty()) {
+                    double total = Double.parseDouble(t);
+                    if (total > 0) {
+                        return Math.min(1, done / total);
+                    }
+                }
+            }
+        } catch (NumberFormatException | ArrayIndexOutOfBoundsException ignored) {
+            // ligne d'un autre format : sans importance
+        }
+        return -1;
+    }
+
+    /** Avancement de la conversion d'apres une ligne {@code out_time_us=...} de {@code ffmpeg -progress} ; -1 sinon. */
+    static double parseFfmpegProgress(String line, long totalSeconds) {
+        if (totalSeconds <= 0 || !line.startsWith("out_time_us=")) {
+            return -1;
+        }
+        try {
+            return Math.min(1, Long.parseLong(line.substring(12).trim()) / 1e6 / totalSeconds);
+        } catch (NumberFormatException e) {
+            return -1;
+        }
+    }
+
     private static final Duration INFO_TIMEOUT = Duration.ofSeconds(60);
     private static final Duration DOWNLOAD_TIMEOUT = Duration.ofMinutes(4);
     private static final Duration ENCODE_TIMEOUT = Duration.ofMinutes(3);
     /** Tolerance sur la duree mesuree apres decodage (un "5:00" annonce peut durer quelques centiemes de plus). */
     private static final long DURATION_TOLERANCE_MS = 1500;
-    private static final int MAX_PCM_BYTES = (int) ((Limits.MAX_DURATION_MS / 1000 + 5) * AudioAnalysis.SAMPLE_RATE * 2);
 
     private final ToolLocator locator;
     private final Path workDir;
@@ -40,16 +89,16 @@ public final class TrackDownloader {
         this.workDir = workDir;
     }
 
-    public TrackInfo download(String rawUrl, UsbLibrary library, Consumer<Stage> progress) throws DownloadException {
+    public TrackInfo download(String rawUrl, UsbLibrary library, Progress progress) throws DownloadException {
         URI url = UrlPolicy.validate(rawUrl);
         Tools tools = locator.ensure();
-        progress.accept(Stage.CHECKING);
+        progress.update(Stage.CHECKING, 2);
         RelayClient relay = tools.ytDlp() == null && locator.relay() != null ? new RelayClient(locator.relay()) : null;
         VideoInfo info = relay != null ? relay.info(url) : fetchInfo(tools, url);
         if (info.durationSeconds() <= 0) {
             throw new DownloadException(DownloadException.NO_DURATION, "duree inconnue ou direct");
         }
-        if (info.durationSeconds() * 1000 > Limits.MAX_DURATION_MS) {
+        if (info.durationSeconds() * 1000 > Limits.maxDurationMs()) {
             throw new DownloadException(DownloadException.TOO_LONG, info.durationSeconds() + " s");
         }
 
@@ -58,24 +107,27 @@ public final class TrackDownloader {
         try {
             Files.createDirectories(workDir);
             tmp = Files.createTempDirectory(workDir, "dl-");
-            progress.accept(Stage.DOWNLOADING);
-            Path source = relay != null ? relay.download(url, tmp) : downloadAudio(tools, url, tmp);
+            progress.update(Stage.DOWNLOADING, DOWNLOAD_FROM);
+            Path source = relay != null
+                    ? relay.download(url, tmp, f -> progress.update(Stage.DOWNLOADING, between(DOWNLOAD_FROM, DOWNLOAD_TO, f)))
+                    : downloadAudio(tools, url, tmp, f -> progress.update(Stage.DOWNLOADING, between(DOWNLOAD_FROM, DOWNLOAD_TO, f)));
 
-            progress.accept(Stage.CONVERTING);
+            progress.update(Stage.CONVERTING, DOWNLOAD_TO);
             Path staging = library.stagingPath(trackId);
             Files.createDirectories(staging.getParent());
-            encode(tools, source, staging);
+            encode(tools, source, staging, info.durationSeconds(), f -> progress.update(Stage.CONVERTING, between(DOWNLOAD_TO, CONVERT_TO, f)));
 
-            progress.accept(Stage.ANALYZING);
+            progress.update(Stage.ANALYZING, CONVERT_TO);
             short[] pcm = decodePcm(tools, staging);
+            progress.update(Stage.ANALYZING, between(CONVERT_TO, ANALYZE_TO, 0.5));
             long durationMs = pcm.length * 1000L / AudioAnalysis.SAMPLE_RATE;
-            if (durationMs > Limits.MAX_DURATION_MS + DURATION_TOLERANCE_MS) {
+            if (durationMs > Limits.maxDurationMs() + DURATION_TOLERANCE_MS) {
                 throw new DownloadException(DownloadException.TOO_LONG, durationMs + " ms mesures");
             }
-            durationMs = Math.min(durationMs, Limits.MAX_DURATION_MS);
+            durationMs = Math.min(durationMs, Limits.maxDurationMs());
             TrackInfo track = library.commit(trackId, info.title(), durationMs,
                     AudioAnalysis.estimateBpm(pcm), AudioAnalysis.wavePeaks(pcm));
-            progress.accept(Stage.DONE);
+            progress.update(Stage.DONE, 100);
             return track;
         } catch (LibraryException e) {
             throw DownloadException.of(e);
@@ -130,11 +182,17 @@ public final class TrackDownloader {
         return new VideoInfo(title, seconds);
     }
 
-    private Path downloadAudio(Tools tools, URI url, Path tmp) throws DownloadException, IOException {
+    private Path downloadAudio(Tools tools, URI url, Path tmp, java.util.function.DoubleConsumer onFraction) throws DownloadException, IOException {
         List<String> cmd = withExtras(List.of(tools.ytDlp().toString(), "--ignore-config", "--no-playlist", "--playlist-items", "1",
                 "--no-warnings", "-f", "bestaudio/best", "--max-filesize", "100M", "--no-mtime",
+                "--newline", "--progress-template", "download:DJP:%(progress.downloaded_bytes)s:%(progress.total_bytes)s:%(progress.total_bytes_estimate)s",
                 "-o", tmp.resolve("source.%(ext)s").toString()), url);
-        ProcessRunner.Result r = ProcessRunner.run(cmd, DOWNLOAD_TIMEOUT, 1 << 16);
+        ProcessRunner.Result r = ProcessRunner.run(cmd, DOWNLOAD_TIMEOUT, 1 << 20, line -> {
+            double f = parseYtDlpProgress(line);
+            if (f >= 0) {
+                onFraction.accept(f);
+            }
+        });
         if (r.exitCode() != 0) {
             throw new DownloadException(DownloadException.FAILED, "yt-dlp : " + r.stderrTail());
         }
@@ -147,13 +205,20 @@ public final class TrackDownloader {
         }
     }
 
-    private void encode(Tools tools, Path source, Path target) throws DownloadException {
+    private void encode(Tools tools, Path source, Path target, long totalSeconds, java.util.function.DoubleConsumer onFraction) throws DownloadException {
         // -t : un peu plus que la limite, pour pouvoir detecter un depassement sans encoder un son interminable.
-        long cap = Limits.MAX_DURATION_MS / 1000 + 5;
+        long cap = Limits.maxDurationMs() / 1000 + 5;
         List<String> cmd = List.of(tools.ffmpeg().toString(), "-hide_banner", "-loglevel", "error", "-nostdin", "-y",
+                "-progress", "pipe:1", "-nostats",
                 "-i", source.toString(), "-vn", "-map_metadata", "-1", "-t", Long.toString(cap),
                 "-ac", "2", "-ar", "44100", "-c:a", "libvorbis", "-q:a", "4", "-f", "ogg", target.toString());
-        ProcessRunner.Result r = ProcessRunner.run(cmd, ENCODE_TIMEOUT, 1 << 16);
+        long expected = Math.min(totalSeconds, cap);
+        ProcessRunner.Result r = ProcessRunner.run(cmd, ENCODE_TIMEOUT, 1 << 20, line -> {
+            double f = parseFfmpegProgress(line, expected);
+            if (f >= 0) {
+                onFraction.accept(f);
+            }
+        });
         if (r.exitCode() != 0) {
             throw new DownloadException(DownloadException.FAILED, "ffmpeg : " + r.stderrTail());
         }
@@ -162,7 +227,7 @@ public final class TrackDownloader {
     private short[] decodePcm(Tools tools, Path ogg) throws DownloadException {
         List<String> cmd = List.of(tools.ffmpeg().toString(), "-hide_banner", "-loglevel", "error", "-nostdin",
                 "-i", ogg.toString(), "-vn", "-ac", "1", "-ar", Integer.toString(AudioAnalysis.SAMPLE_RATE), "-f", "s16le", "-");
-        ProcessRunner.Result r = ProcessRunner.run(cmd, ENCODE_TIMEOUT, MAX_PCM_BYTES);
+        ProcessRunner.Result r = ProcessRunner.run(cmd, ENCODE_TIMEOUT, (int) ((Limits.maxDurationMs() / 1000 + 5) * AudioAnalysis.SAMPLE_RATE * 2));
         if (r.exitCode() != 0 || r.stdout().length == 0) {
             throw new DownloadException(DownloadException.FAILED, "ffmpeg (analyse) : " + r.stderrTail());
         }

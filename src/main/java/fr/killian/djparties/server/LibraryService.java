@@ -24,7 +24,8 @@ public final class LibraryService {
             for (TrackInfo t : tracks) {
                 cues.put(t.id(), DJStorage.cues().get(player.getUUID(), t.id()));
             }
-            ModNetwork.CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), new Packets.LibrarySync(usbId, tracks, cues));
+            ModNetwork.CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), new Packets.LibrarySync(usbId, tracks, cues,
+                    fr.killian.djparties.storage.Limits.maxTracksPerUsb(), (int) (fr.killian.djparties.storage.Limits.maxDurationMs() / 60_000)));
         } catch (LibraryException e) {
             player.displayClientMessage(Component.translatable(e.reason.translationKey), true);
         }

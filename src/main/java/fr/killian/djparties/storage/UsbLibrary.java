@@ -72,14 +72,14 @@ public final class UsbLibrary {
             if (!Files.isRegularFile(staged)) {
                 throw new LibraryException(Reason.UNKNOWN_TRACK);
             }
-            if (list.size() >= Limits.MAX_TRACKS_PER_USB) {
+            if (list.size() >= Limits.maxTracksPerUsb()) {
                 throw new LibraryException(Reason.LIBRARY_FULL);
             }
-            if (durationMs <= 0 || durationMs > Limits.MAX_DURATION_MS) {
+            if (durationMs <= 0 || durationMs > Limits.maxDurationMs()) {
                 throw new LibraryException(Reason.TOO_LONG);
             }
             long size = Files.size(staged);
-            if (size > Limits.MAX_FILE_BYTES) {
+            if (size > Limits.maxFileBytes()) {
                 throw new LibraryException(Reason.TOO_BIG);
             }
             String clean = sanitizeTitle(title);

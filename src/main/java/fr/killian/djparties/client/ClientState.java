@@ -8,9 +8,10 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /** Ce que le client sait de la bibliotheque ouverte. Ecrit par les paquets (fil principal), lu par les ecrans. */
 public final class ClientState {
-    public record Library(UUID usbId, List<TrackInfo> tracks, Map<String, long[]> cues) {}
+    public record Library(UUID usbId, List<TrackInfo> tracks, Map<String, long[]> cues, int maxTracks, int maxMinutes) {}
 
-    public record Status(String key, boolean error, boolean done, long atMillis) {}
+    /** {@code percent} : avancement global 0 a 100 envoye par le serveur. */
+    public record Status(String key, boolean error, boolean done, long atMillis, int percent) {}
 
     public static volatile Library library;
     public static volatile Status status;

@@ -5,11 +5,11 @@ import fr.killian.djparties.net.Packets;
 /** Reception cote client (appele uniquement sur le client). */
 public final class ClientHandlers {
     public static void onLibrary(Packets.LibrarySync msg) {
-        ClientState.library = new ClientState.Library(msg.usbId(), msg.tracks(), msg.cues());
+        ClientState.library = new ClientState.Library(msg.usbId(), msg.tracks(), msg.cues(), msg.maxTracks(), msg.maxMinutes());
     }
 
     public static void onDownloadStatus(Packets.DownloadStatus msg) {
-        ClientState.status = new ClientState.Status(msg.key(), msg.error(), msg.done(), System.currentTimeMillis());
+        ClientState.status = new ClientState.Status(msg.key(), msg.error(), msg.done(), System.currentTimeMillis(), msg.percent());
     }
 
     public static void onMixSync(Packets.MixSync msg) {
