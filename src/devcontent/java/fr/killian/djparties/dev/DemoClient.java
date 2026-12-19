@@ -265,6 +265,7 @@ public final class DemoClient {
         switch (SCENARIO) {
             case "computer" -> computer(mc, list);
             case "dj" -> dj(mc, list);
+            case "preview" -> preview(mc, list);
             case "turntable" -> turntable(mc, list);
             case "world" -> world(mc, list);
             case "regie" -> regie(mc, list);
@@ -535,6 +536,91 @@ public final class DemoClient {
         computerPos = pos;
     }
 
+    // ------------------------------------------------------------------ scenario "preview" : ecouter un son sur l'ordinateur
+
+    private static fr.killian.djparties.client.audio.TrackPreview preview() {
+        return mc().screen instanceof fr.killian.djparties.client.ui.ComputerScreen cs ? cs.preview() : null;
+    }
+
+    private static Minecraft mc() {
+        return Minecraft.getInstance();
+    }
+
+    private static long previewStartMs;
+
+    private static void preview(Minecraft mc, List<Step> l) {
+        step(l, "preparer l'ordinateur avec 2 vrais sons (serveur)", () -> {
+            var server = mc.getSingleplayerServer();
+            server.execute(() -> prepareComputerWithRealTracks(mc, server.getPlayerList().getPlayers().get(0)));
+        }, () -> computerPos != null && mc.level.getBlockState(computerPos).is(ModBlocks.COMPUTER.get())
+                && mc.level.getBlockState(computerPos).getValue(ComputerBlock.USB), 1000);
+        step(l, "clic droit sur l'ordinateur", () -> mc.gameMode.useItemOn(mc.player, InteractionHand.MAIN_HAND,
+                new BlockHitResult(Vec3.atCenterOf(computerPos), Direction.UP, computerPos, false)),
+                () -> mc.screen instanceof fr.killian.djparties.client.ui.ComputerScreen && tracks().size() == 2, 1500);
+        say(l, "Choisir un son : sa forme d'onde s'affiche");
+        click(mc, l, 600, 222);
+        waitUntil(l, "forme d'onde recue", () -> !ClientState.WAVES.isEmpty());
+        shot(mc, l, "preview_1_choisi");
+        say(l, "Viser un point, puis écouter à partir de là");
+        click(mc, l, 80 + 1760 * 25 / 100, 900);
+        click(mc, l, 1720, 841);
+        waitUntil(l, "l'ecoute demarre (son recu, decode)", () -> preview() != null && preview().isPlaying());
+        step(l, "noter la position", () -> previewStartMs = preview().positionMs(), () -> true, 0);
+        check(l, "l'ecoute part du point vise (~25 %)", () -> {
+            long dur = tracks().get(0).durationMs();
+            return Math.abs(previewStartMs - dur / 4) < 1500;
+        });
+        realWait(l, 1500);
+        check(l, "la position avance pendant l'ecoute", () -> preview().isPlaying() && preview().positionMs() > previewStartMs + 1000);
+        shot(mc, l, "preview_2_ecoute");
+        say(l, "Cliquer ailleurs pendant l'écoute : on saute à cet endroit");
+        click(mc, l, 80 + 1760 * 70 / 100, 900);
+        realWait(l, 300);
+        check(l, "saut a ~70 % sans arreter l'ecoute", () -> {
+            long dur = tracks().get(0).durationMs();
+            return preview().isPlaying() && Math.abs(preview().positionMs() - dur * 7 / 10) < 2500;
+        });
+        say(l, "Touche 1 : poser le repère 1 sur ce qu'on entend");
+        step(l, "touche 1", () -> mc.screen.keyPressed(GLFW.GLFW_KEY_1, 0, 0), () -> true, 0);
+        waitUntil(l, "repere 1 enregistre ailleurs que sur 15,5 s", () -> {
+            var lib = ClientState.library;
+            long[] c = lib == null ? null : lib.cues().get(tracks().get(0).id());
+            return c != null && c[0] >= 0 && c[0] != 15_500;
+        });
+        check(l, "le repere 1 est la ou on ecoutait (~70 %)", () -> {
+            long dur = tracks().get(0).durationMs();
+            long c = ClientState.library.cues().get(tracks().get(0).id())[0];
+            return Math.abs(c - dur * 7 / 10) < 3500;
+        });
+        say(l, "Pause : le point reste là où on s'est arrêté");
+        click(mc, l, 1720, 841);
+        step(l, "pause", () -> {}, () -> !preview().isPlaying(), 200);
+        step(l, "noter la position en pause", () -> previewStartMs = preview().positionMs(), () -> true, 0);
+        realWait(l, 400);
+        check(l, "en pause la position ne bouge plus", () -> preview().positionMs() == previewStartMs && !preview().isPlaying());
+        shot(mc, l, "preview_3_pause");
+        pause(l, 1500);
+    }
+
+    private static void prepareComputerWithRealTracks(Minecraft mc, ServerPlayer player) {
+        var level = player.serverLevel();
+        BlockPos pos = player.blockPosition().relative(player.getDirection(), 2);
+        level.setBlock(pos, ModBlocks.COMPUTER.get().defaultBlockState()
+                .setValue(ComputerBlock.FACING, player.getDirection().getOpposite()), Block.UPDATE_ALL);
+        ItemStack usb = new ItemStack(ModItems.USB_STICK.get());
+        UUID usbId = UsbStickItem.getOrCreateId(usb);
+        try {
+            commitRealTracks(mc, DJStorage.usb(usbId), player);
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+        if (level.getBlockEntity(pos) instanceof ComputerBlockEntity computer) {
+            computer.insert(usb);
+            level.setBlock(pos, level.getBlockState(pos).setValue(ComputerBlock.USB, true), Block.UPDATE_ALL);
+        }
+        computerPos = pos;
+    }
+
     // ------------------------------------------------------------------ scenario "dj"
 
     private static MixSession sess() {
@@ -665,6 +751,36 @@ public final class DemoClient {
         check(l, "le DJ a rendu la platine au serveur", () -> serverTurntable(mc).dj() == null);
     }
 
+    /** Deux vrais sons (build/demo-tracks) sur la cle, avec tempo detecte et forme d'onde reels ; des reperes pour ce joueur. */
+    private static void commitRealTracks(Minecraft mc, UsbLibrary lib, ServerPlayer player) throws Exception {
+        Path tracksDir = mc.gameDirectory.toPath().resolve("../../build/demo-tracks").normalize();
+        String[] files = {"neon_pulse", "midnight_groove"};
+        String[] titles = {"Neon Pulse", "Midnight Groove"};
+        for (int i = 0; i < files.length; i++) {
+            Path ogg = tracksDir.resolve(files[i] + ".ogg");
+            PcmTrack pcm = OggDecoder.decode(ogg);
+            short[] mono = new short[pcm.frames / 4];
+            for (int k = 0; k < mono.length; k++) {
+                int s = 0;
+                for (int j = 0; j < 4; j++) {
+                    s += pcm.data[(k * 4 + j) * 2] + pcm.data[(k * 4 + j) * 2 + 1];
+                }
+                mono[k] = (short) (s / 8);
+            }
+            String id = UsbLibrary.newTrackId();
+            Files.createDirectories(lib.stagingPath(id).getParent());
+            Files.copy(ogg, lib.stagingPath(id));
+            TrackInfo t = lib.commit(id, titles[i], pcm.durationMs(), AudioAnalysis.estimateBpm(mono), AudioAnalysis.wavePeaks(mono));
+            LOGGER.info("[demo] piste {} : {} s, tempo detecte {}", t.title(), t.durationMs() / 1000, t.bpm());
+            if (i == 1) {
+                DJStorage.cues().set(player.getUUID(), id, 0, 20_000);
+                DJStorage.cues().set(player.getUUID(), id, 1, 40_000);
+            } else {
+                DJStorage.cues().set(player.getUUID(), id, 0, 15_500);
+            }
+        }
+    }
+
     private static volatile boolean djReady;
 
     private static void prepareDj(Minecraft mc, ServerPlayer player) {
@@ -676,34 +792,8 @@ public final class DemoClient {
         turntablePos = pos;
         ItemStack usb = new ItemStack(ModItems.USB_STICK.get());
         UUID usbId = UsbStickItem.getOrCreateId(usb);
-        Path tracksDir = mc.gameDirectory.toPath().resolve("../../build/demo-tracks").normalize();
-        String[] files = {"neon_pulse", "midnight_groove"};
-        String[] titles = {"Neon Pulse", "Midnight Groove"};
         try {
-            UsbLibrary lib = DJStorage.usb(usbId);
-            for (int i = 0; i < files.length; i++) {
-                Path ogg = tracksDir.resolve(files[i] + ".ogg");
-                PcmTrack pcm = OggDecoder.decode(ogg);
-                short[] mono = new short[pcm.frames / 4];
-                for (int k = 0; k < mono.length; k++) {
-                    int s = 0;
-                    for (int j = 0; j < 4; j++) {
-                        s += pcm.data[(k * 4 + j) * 2] + pcm.data[(k * 4 + j) * 2 + 1];
-                    }
-                    mono[k] = (short) (s / 8);
-                }
-                String id = UsbLibrary.newTrackId();
-                Files.createDirectories(lib.stagingPath(id).getParent());
-                Files.copy(ogg, lib.stagingPath(id));
-                TrackInfo t = lib.commit(id, titles[i], pcm.durationMs(), AudioAnalysis.estimateBpm(mono), AudioAnalysis.wavePeaks(mono));
-                LOGGER.info("[demo] piste {} : {} s, tempo detecte {}", t.title(), t.durationMs() / 1000, t.bpm());
-                if (i == 1) {
-                    DJStorage.cues().set(player.getUUID(), id, 0, 20_000);
-                    DJStorage.cues().set(player.getUUID(), id, 1, 40_000);
-                } else {
-                    DJStorage.cues().set(player.getUUID(), id, 0, 15_500);
-                }
-            }
+            commitRealTracks(mc, DJStorage.usb(usbId), player);
         } catch (Exception e) {
             throw new IllegalStateException(e);
         }

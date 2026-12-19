@@ -154,6 +154,15 @@ public final class MixSession {
         }
     }
 
+    /**
+     * Le DJ ouvre son ecran : cette session, deja audible comme celle d'un auditeur, devient la sienne. Meme mixeur, meme source
+     * OpenAL, meme position : le son ne bronche pas (la recreer coupait le son un instant, le temps de tout rouvrir).
+     */
+    public void promote() {
+        local = true;
+        lastSyncMs = System.currentTimeMillis();
+    }
+
     /** Le DJ ferme son ecran : la session continue comme celle d'un auditeur (et s'eteindra si le serveur n'envoie plus rien). */
     public void demote() {
         local = false;

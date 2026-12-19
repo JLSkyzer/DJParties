@@ -131,8 +131,7 @@ public class TurntableScreen extends AbstractContainerScreen<TurntableMenu> {
             for (int i = 0; i < 2; i++) {
                 ui.deck(i).seekSerial /= 64;
             }
-            ClientTurntables.closeAt(menu.pos());
-            startLocal();
+            startLocal();   // reprend la session qui joue deja (voir MixSession.promote)
         } else if (frames > 30) {
             startLocal();
         }

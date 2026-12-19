@@ -41,12 +41,11 @@ public final class ClientTurntables {
     /** Etat du DJ lui-meme (ecran de la platine ouvert) : il se rend sa propre session, sans attendre le serveur. */
     public static MixSession local(BlockPos pos) {
         MixSession s = SESSIONS.get(pos);
-        if (s == null || !s.isLocal()) {
-            if (s != null) {
-                s.close();
-            }
+        if (s == null) {
             s = new MixSession(pos, true);
             SESSIONS.put(pos, s);
+        } else if (!s.isLocal()) {
+            s.promote();   // on garde la session qui joue deja : pas de coupure
         }
         return s;
     }

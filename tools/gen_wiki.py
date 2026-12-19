@@ -188,6 +188,7 @@ def build():
     shot("t-deck", "dj", "dj_3_deux_pistes", crop=(0, 90, 1000, 760))
     shot("c-reperes", "computer", "computer_3_cue")
     shot("c-progress", "computer", "computer_4_progress", crop=(1120, 100, 1900, 420))
+    shot("c-ecoute", "preview", "preview_2_ecoute", crop=(30, 806, 1890, 1062))
     shot("c-ajoute", "computer", "computer_5_added", crop=(1120, 100, 1900, 420))
     shot("d-platine", "dj", "dj_3_deux_pistes")
     shot("d-transition", "dj", "dj_4_transition")
@@ -263,18 +264,26 @@ def build():
                    + '</div><div class="row">' + figure("c-progress", "Barre de progression du téléchargement", "Conversion en cours : l’étape, le pourcentage et la barre avancent avec le serveur.")
                    + figure("c-ajoute", "Son ajouté", "Terminé : « Son ajouté ! », la barre est pleine et le son apparaît en fin de liste.") + '</div>')
     corps += etape(4, "Poser des repères", '<p class="texte">Un repère est un point du morceau (le drop, le refrain) où tu pourras sauter d’un clic à la platine. Il y en a quatre par son. Ils sont à toi : ce que tu poses ne change rien pour les autres joueurs.</p>'
-                   + hero("c-reperes", "Forme d'onde avec trois repères posés", [(700, 872), (292, 985), (46, 1010), (40, 288)],
+                   + hero("c-reperes", "Forme d'onde avec trois repères posés", [(700, 872), (292, 985), (46, 1010), (40, 288), (1866, 838)],
                           ["Clique sur la forme d’onde pour viser un point précis.",
                            "« Poser ici » envoie le point visé sur le repère 1, 2, 3 ou 4.",
                            "Le repère posé, avec son temps. Il se retrouve en couleur sur la platine.",
-                           "Le son choisi dans la liste : ses repères s’affichent en bas."], small=True))
+                           "Le son choisi dans la liste : ses repères s’affichent en bas.",
+                           "« Écouter » : joue le son à partir du point visé (ou du début). Voir plus bas."], small=True)
+                   + '<div class="sec">' + figure("c-ecoute", "Écoute d'un son sur l'ordinateur", "Pendant l’écoute, la ligne ambre avance avec le son ; la ligne blanche reste là où tu as visé.")
+                   + '</div><div class="card"><h3>Écouter pour choisir</h3><ul class="legende">'
+                   '<li><span class="n">▶</span><span><b>Écouter</b> (ou <kbd>Espace</kbd>) joue le son à partir du point visé, sinon du début. Le son sort chez toi seulement, au volume « Jukebox / blocs musicaux » du jeu. La première fois, il faut un instant : le bouton affiche « Chargement… ».</span></li>'
+                   '<li><span class="n">↔</span><span>Clique sur la forme d’onde pendant l’écoute : le son saute à cet endroit.</span></li>'
+                   '<li><span class="n">1</span><span>« Poser ici » (ou les touches <kbd>1</kbd> à <kbd>4</kbd>) pose le repère <b>sur ce que tu entends à l’instant</b>, sans arrêter le son.</span></li>'
+                   '<li><span class="n">❚❚</span><span><b>Pause</b> : le point visé reste là où tu t’es arrêté.</span></li></ul></div>')
     corps += bloque([(L("djparties.error.tool_missing"), "Le serveur n’a pas ffmpeg ou son relais de téléchargement ne répond pas. C’est l’hôte qui règle ça : voir <a href='serveur.html'>Pour l’hôte</a>."),
                      (L("djparties.error.download_failed"), "Le site a refusé, ou le lien n’est pas une vidéo ou une piste. Essaie un autre lien ; si tout échoue, préviens l’hôte."),
                      (L("djparties.error.too_long"), "Le son est plus long que le maximum du serveur (5 minutes par défaut)."),
                      (L("djparties.error.library_full"), "La clé a atteint son maximum de sons. Supprime-en un (✕) ou demande à l’hôte d’augmenter la limite."),
                      (L("djparties.error.busy"), "Attends la fin du téléchargement en cours avant d’en lancer un autre."),
                      (L("djparties.error.bad_url"), "Le lien doit commencer par https://."),
-                     (L("djparties.error.no_duration"), "Un direct n’a pas de durée : il ne peut pas être ajouté.")])
+                     (L("djparties.error.no_duration"), "Un direct n’a pas de durée : il ne peut pas être ajouté."),
+                     (L("djparties.computer.preview.error"), "Le son n’a pas pu être lu chez toi (fichier abîmé). Supprime-le de la clé (✕) et ajoute-le de nouveau.")])
     corps += ensuite("platine", "Mixer sur la platine", "Ensuite")
     pages["ajouter-un-son"] = ("Ajouter un son", corps, True)
 

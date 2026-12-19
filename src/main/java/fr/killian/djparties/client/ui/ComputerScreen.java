@@ -1,5 +1,6 @@
 package fr.killian.djparties.client.ui;
 
+import fr.killian.djparties.client.audio.TrackPreview;
 import fr.killian.djparties.client.AudioCache;
 import fr.killian.djparties.client.ClientState;
 import fr.killian.djparties.menu.ComputerMenu;
@@ -22,6 +23,7 @@ public class ComputerScreen extends AbstractContainerScreen<ComputerMenu> {
     private static final int LIST_X = 40, LIST_Y = 110, LIST_W = 1060, LIST_H = 690;
     private static final int ROW_H = 72, HEADER_H = 56, ROWS_VISIBLE = (LIST_H - HEADER_H - 20) / ROW_H;
     private static final int SIDE_X = 1140, SIDE_W = 740;
+    private static final int PLAYHEAD = 0xFFFFC857;
     private static final int WAVE_X = 80, WAVE_Y = 862, WAVE_W = 1760, WAVE_H = 100;
 
     private record Hit(int x, int y, int w, int h, Runnable action) {
@@ -38,6 +40,7 @@ public class ComputerScreen extends AbstractContainerScreen<ComputerMenu> {
     private String selectedId;
     private long selectedMs = -1;
     private boolean draggingWave;
+    private final TrackPreview preview = new TrackPreview();
     private int scroll;
     private float shownPercent;
     private long lastFrameNs;
@@ -61,6 +64,12 @@ public class ComputerScreen extends AbstractContainerScreen<ComputerMenu> {
     @Override
     public boolean isPauseScreen() {
         return false;
+    }
+
+    @Override
+    public void removed() {
+        super.removed();
+        preview.close();
     }
 
     @Override
@@ -92,6 +101,7 @@ public class ComputerScreen extends AbstractContainerScreen<ComputerMenu> {
             selectedId = null;
             selectedMs = -1;
         }
+        preview.tick(selectedId);
 
         drawTopBar(g, lib, tracks);
         drawList(g, tracks, lib);
@@ -257,6 +267,12 @@ public class ComputerScreen extends AbstractContainerScreen<ComputerMenu> {
     private void drawWavePanel(GuiGraphics g, TrackInfo selected, ClientState.Library lib) {
         Ui.rrect(g, 40, 816, 1840, 236, 12, Ui.PANEL);
         Ui.text(g, I18n.get("djparties.computer.wave.title"), 80, 826, 28, Ui.TEXT);
+        String previewLabel = preview.failed() ? I18n.get("djparties.computer.preview.error")
+                : preview.isLoading() ? I18n.get("djparties.computer.preview.loading")
+                : preview.isPlaying() ? I18n.get("djparties.computer.preview.pause") : I18n.get("djparties.computer.preview.play");
+        button(g, 1600, 824, 240, 34, previewLabel, preview.isPlaying() || preview.isLoading() ? 0xFF4A3A1C : 0xFF1F3B3A, selected != null,
+                this::togglePreview);
+        Ui.textRight(g, I18n.get("djparties.computer.preview.hint"), 1580, 828, 24, Ui.MUTED);
         Ui.rect(g, WAVE_X, WAVE_Y, WAVE_W, WAVE_H, 0xFF0B0D12);
         if (selected == null) {
             Ui.textCentered(g, I18n.get("djparties.computer.wave.none"), WAVE_X + WAVE_W / 2, WAVE_Y + 34, 30, Ui.MUTED);
@@ -292,7 +308,15 @@ public class ComputerScreen extends AbstractContainerScreen<ComputerMenu> {
         if (selectedMs >= 0) {
             int x = WAVE_X + (int) (selectedMs * WAVE_W / Math.max(1, selected.durationMs()));
             Ui.rect(g, x - 1, WAVE_Y - 8, 3, WAVE_H + 16, 0xFFFFFFFF);
-            Ui.text(g, Ui.time(selectedMs), Math.min(x + 10, WAVE_X + WAVE_W - 110), WAVE_Y + WAVE_H + 4, 24, Ui.TEXT);
+            if (!preview.isPlaying()) {
+                Ui.text(g, Ui.time(selectedMs), Math.min(x + 10, WAVE_X + WAVE_W - 110), WAVE_Y + WAVE_H + 4, 24, Ui.TEXT);
+            }
+        }
+        if (preview.isPlaying()) {
+            long p = preview.positionMs();
+            int x = WAVE_X + (int) (p * WAVE_W / Math.max(1, selected.durationMs()));
+            Ui.rect(g, x - 1, WAVE_Y - 8, 3, WAVE_H + 16, PLAYHEAD);
+            Ui.text(g, Ui.time(p), Math.min(x + 10, WAVE_X + WAVE_W - 110), WAVE_Y + WAVE_H + 4, 24, PLAYHEAD);
         }
         for (int i = 0; i < 4; i++) {
             int x = WAVE_X + i * 450;
@@ -302,9 +326,9 @@ public class ComputerScreen extends AbstractContainerScreen<ComputerMenu> {
             int color = Ui.CUE_COLORS[i];
             String label = (i + 1) + "   " + (set ? Ui.time(cues[i]) : "--:--.-");
             button(g, x, y, 200, 44, label, Ui.mix(0xFF151922, color, set ? 0.45f : 0.15f), set,
-                    () -> selectedMs = cues[slot]);
-            button(g, x + 208, y, 140, 44, I18n.get("djparties.computer.cue.set"), 0xFF222836, selectedMs >= 0,
-                    () -> setCue(slot, selectedMs));
+                    () -> jump(cues[slot]));
+            button(g, x + 208, y, 140, 44, I18n.get("djparties.computer.cue.set"), 0xFF222836, cueTarget() >= 0,
+                    () -> setCue(slot, cueTarget()));
             button(g, x + 356, y, 56, 44, "X", 0xFF3B2430, set, () -> setCue(slot, -1));
         }
     }
@@ -406,6 +430,38 @@ public class ComputerScreen extends AbstractContainerScreen<ComputerMenu> {
         }
     }
 
+    /** Pour les essais automatiques (scenario de film). */
+    public TrackPreview preview() {
+        return preview;
+    }
+
+    /** Ecoute ou pause. L'ecoute part du point vise sur la forme d'onde (ou du debut) ; la pause laisse le point la ou on s'est arrete. */
+    private void togglePreview() {
+        if (selectedId == null) {
+            return;
+        }
+        if (preview.isPlaying()) {
+            selectedMs = preview.positionMs();
+            preview.pause();
+        } else if (preview.isLoading()) {
+            preview.pause();
+        } else {
+            preview.play(Math.max(0, selectedMs));
+        }
+    }
+
+    /** Le point que « Poser ici » enregistre : ce qu'on entend en ce moment, sinon le point vise. */
+    private long cueTarget() {
+        return preview.isPlaying() ? preview.positionMs() : selectedMs;
+    }
+
+    private void jump(long ms) {
+        selectedMs = ms;
+        if (preview.isPlaying()) {
+            preview.seek(ms);
+        }
+    }
+
     private void setCue(int slot, long ms) {
         if (selectedId != null) {
             ModNetwork.CHANNEL.sendToServer(new Packets.SetCue(selectedId, slot, ms));
@@ -439,6 +495,9 @@ public class ComputerScreen extends AbstractContainerScreen<ComputerMenu> {
             if (vx >= WAVE_X && vx < WAVE_X + WAVE_W && vy >= WAVE_Y - 8 && vy < WAVE_Y + WAVE_H && selectedId != null) {
                 draggingWave = true;
                 moveSelection(vx);
+                if (preview.isPlaying()) {
+                    preview.seek(selectedMs);
+                }
                 return true;
             }
             for (int i = hits.size() - 1; i >= 0; i--) {
@@ -472,6 +531,9 @@ public class ComputerScreen extends AbstractContainerScreen<ComputerMenu> {
 
     @Override
     public boolean mouseReleased(double sx, double sy, int button) {
+        if (draggingWave && preview.isPlaying() && selectedMs >= 0) {
+            preview.seek(selectedMs);   // on saute une fois le doigt leve, pas a chaque pixel
+        }
         draggingWave = false;
         return true;
     }
@@ -507,6 +569,17 @@ public class ComputerScreen extends AbstractContainerScreen<ComputerMenu> {
                 urlBox.keyPressed(key, mods);
             }
             return true;
+        }
+        if (selectedId != null) {
+            if (key == GLFW.GLFW_KEY_SPACE) {
+                togglePreview();
+                return true;
+            }
+            int slot = key - GLFW.GLFW_KEY_1;
+            if (slot >= 0 && slot < 4 && cueTarget() >= 0) {
+                setCue(slot, cueTarget());   // pendant l'ecoute : un repere a la volee, sur ce qu'on entend
+                return true;
+            }
         }
         if (key == GLFW.GLFW_KEY_ESCAPE) {
             onClose();
