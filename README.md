@@ -26,7 +26,7 @@ DJ ──MixUpdate──► serveur (valide : pistes de la clé, bornes, cadence
 ## Outils externes (serveur)
 
 * **yt-dlp** : trouvé dans `<jeu>/djparties/tools/` ou le PATH, sinon téléchargé automatiquement depuis les versions officielles de GitHub ; mis à jour s'il a plus de 7 jours ou après un échec.
-* **ffmpeg** : dans `<jeu>/djparties/tools/` ou le PATH. **Pas de téléchargement automatique** : à installer sur le serveur.
+* **ffmpeg** : dans `<jeu>/djparties/tools/` ou le PATH, sinon téléchargé automatiquement au premier ajout (binaire statique ~29 Mo, Windows/Linux/macOS, x64 et arm64). Un hébergeur sans accès à github.com : déposer `ffmpeg` (et `yt-dlp`) dans `djparties/tools/` par FTP.
 * Adresses acceptées : https uniquement, sites de la liste `UrlPolicy.ALLOWED_DOMAINS` (YouTube, SoundCloud, Bandcamp, Vimeo, Dailymotion, Twitch, Mixcloud, archive.org).
 
 ## Construire et tester

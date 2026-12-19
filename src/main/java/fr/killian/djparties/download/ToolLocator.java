@@ -19,7 +19,8 @@ import java.util.Locale;
  * <ul>
  *   <li>yt-dlp : dossier du mod, sinon PATH, sinon telecharge depuis les versions officielles de GitHub.
  *       Mis a jour (yt-dlp -U) s'il a plus de 7 jours, car il casse des que les sites changent.</li>
- *   <li>ffmpeg : dossier du mod, sinon PATH. Pas de telechargement automatique (archive de ~100 Mo).</li>
+ *   <li>ffmpeg : dossier du mod, sinon PATH, sinon telecharge (binaire statique .gz d'environ 29 Mo, depuis les versions GitHub
+ *       de eugeneware/ffmpeg-static) : un serveur heberge ne permet pas d'installer quoi que ce soit.</li>
  * </ul>
  */
 public final class ToolLocator {
@@ -27,6 +28,7 @@ public final class ToolLocator {
 
     private static final Duration UPDATE_AFTER = Duration.ofDays(7);
     private static final String BASE_URL = "https://github.com/yt-dlp/yt-dlp/releases/latest/download/";
+    private static final String FFMPEG_URL = "https://github.com/eugeneware/ffmpeg-static/releases/download/b6.0/";
 
     private final Path toolsDir;
     private Tools cached;
@@ -41,7 +43,7 @@ public final class ToolLocator {
         }
         Path ffmpeg = find("ffmpeg");
         if (ffmpeg == null) {
-            throw new DownloadException(DownloadException.TOOL_MISSING, "ffmpeg introuvable (dossier " + toolsDir + " ou PATH)");
+            ffmpeg = installFfmpeg();
         }
         Path ytDlp = find("yt-dlp");
         if (ytDlp == null) {
@@ -107,6 +109,54 @@ public final class ToolLocator {
             }
         }
         return null;
+    }
+
+    private Path installFfmpeg() throws DownloadException {
+        String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
+        String arch = System.getProperty("os.arch", "").toLowerCase(Locale.ROOT);
+        boolean arm = arch.contains("aarch64") || arch.contains("arm64");
+        String asset;
+        if (os.contains("win")) {
+            asset = "ffmpeg-win32-x64.gz";
+        } else if (os.contains("mac")) {
+            asset = arm ? "ffmpeg-darwin-arm64.gz" : "ffmpeg-darwin-x64.gz";
+        } else {
+            asset = arm ? "ffmpeg-linux-arm64.gz" : "ffmpeg-linux-x64.gz";
+        }
+        Path target = toolsDir.resolve(isWindows() ? "ffmpeg.exe" : "ffmpeg");
+        Path tmp = toolsDir.resolve(target.getFileName() + ".download");
+        try {
+            Files.createDirectories(toolsDir);
+            HttpClient client = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NORMAL)
+                    .connectTimeout(Duration.ofSeconds(20)).build();
+            HttpResponse<InputStream> response = client.send(
+                    HttpRequest.newBuilder(URI.create(FFMPEG_URL + asset)).timeout(Duration.ofMinutes(10)).build(),
+                    HttpResponse.BodyHandlers.ofInputStream());
+            if (response.statusCode() != 200) {
+                throw new DownloadException(DownloadException.TOOL_MISSING, "ffmpeg : HTTP " + response.statusCode());
+            }
+            try (InputStream in = new java.util.zip.GZIPInputStream(response.body())) {
+                Files.copy(in, tmp, StandardCopyOption.REPLACE_EXISTING);
+            }
+            if (Files.size(tmp) < 10_000_000) {
+                throw new DownloadException(DownloadException.TOOL_MISSING, "ffmpeg : fichier trop petit");
+            }
+            Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING);
+            target.toFile().setExecutable(true);
+            return target;
+        } catch (IOException e) {
+            throw new DownloadException(DownloadException.TOOL_MISSING, "installation de ffmpeg dans " + toolsDir
+                    + " (le serveur n'a peut-etre pas acces a github.com, ou le dossier n'est pas inscriptible)", e);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new DownloadException(DownloadException.TOOL_MISSING, "interrompu", e);
+        } finally {
+            try {
+                Files.deleteIfExists(tmp);
+            } catch (IOException ignored) {
+                // nettoyage au mieux
+            }
+        }
     }
 
     private Path install() throws DownloadException {
