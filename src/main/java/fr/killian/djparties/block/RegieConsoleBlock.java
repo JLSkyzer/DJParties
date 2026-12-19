@@ -1,6 +1,19 @@
 package fr.killian.djparties.block;
 
+import fr.killian.djparties.block.entity.RegieConsoleBlockEntity;
+import fr.killian.djparties.menu.RegieMenu;
+import fr.killian.djparties.regie.Network;
+import fr.killian.djparties.regie.RegieService;
 import fr.killian.djparties.registry.ModItems;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.SimpleMenuProvider;
+import net.minecraft.world.level.block.EntityBlock;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraftforge.network.NetworkHooks;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.util.StringRepresentable;
@@ -20,6 +33,7 @@ import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.EnumProperty;
+import java.util.UUID;
 import net.minecraft.world.level.material.MapColor;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.VoxelShape;
@@ -28,7 +42,7 @@ import net.minecraft.world.phys.shapes.VoxelShape;
  * Console de regie (l'« ordinateur de bord ») : deux blocs cote a cote comme la platine. MAIN (a gauche, vue de l'operateur) :
  * ecran et clavier ; EXT (a droite) : controleur. Casser l'une retire l'autre.
  */
-public class RegieConsoleBlock extends HorizontalDirectionalBlock {
+public class RegieConsoleBlock extends HorizontalDirectionalBlock implements EntityBlock {
     public enum Part implements StringRepresentable {
         MAIN("main"), EXT("ext");
 
@@ -80,7 +94,65 @@ public class RegieConsoleBlock extends HorizontalDirectionalBlock {
         super.setPlacedBy(level, pos, state, placer, stack);
         if (!level.isClientSide) {
             level.setBlock(pos.relative(towardsOther(state)), state.setValue(PART, Part.EXT), Block.UPDATE_ALL);
+            if (placer instanceof ServerPlayer sp && level.getBlockEntity(pos) instanceof RegieConsoleBlockEntity be) {
+                Network n = RegieService.create(level.getServer(), sp, level, pos);
+                be.setNetwork(n.id);
+            }
         }
+    }
+
+    public static BlockPos mainPos(BlockState state, BlockPos pos) {
+        return state.getValue(PART) == Part.MAIN ? pos : pos.relative(towardsOther(state));
+    }
+
+    @Override
+    public BlockEntity newBlockEntity(BlockPos pos, BlockState state) {
+        return state.getValue(PART) == Part.MAIN ? new RegieConsoleBlockEntity(pos, state) : null;
+    }
+
+    /** Un clic droit ouvre la regie ; la liaison d'un appareil passe par la telecommande de liaison. */
+    @Override
+    @SuppressWarnings("deprecation")
+    public InteractionResult use(BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hit) {
+        if (player.getItemInHand(hand).getItem() instanceof fr.killian.djparties.item.LinkRemoteItem) {
+            return InteractionResult.PASS;   // la telecommande traite elle-meme le clic
+        }
+        if (level.isClientSide) {
+            return InteractionResult.SUCCESS;
+        }
+        BlockPos main = mainPos(state, pos);
+        if (!(level.getBlockEntity(main) instanceof RegieConsoleBlockEntity be) || be.network() == null) {
+            return InteractionResult.PASS;
+        }
+        ServerPlayer sp = (ServerPlayer) player;
+        Network n = RegieService.get(sp.server, be.network());
+        if (n == null) {
+            // la regie n'existe plus (monde restaure ?) : on en refait une au nom de ce joueur
+            n = RegieService.create(sp.server, sp, level, main);
+            be.setNetwork(n.id);
+        }
+        if (!RegieService.canControl(sp, n)) {
+            sp.displayClientMessage(Component.translatable("djparties.regie.not_allowed", n.ownerName), true);
+            return InteractionResult.CONSUME;
+        }
+        UUID id = n.id;
+        NetworkHooks.openScreen(sp, new SimpleMenuProvider((cid, inv, p) -> new RegieMenu(cid, inv, main, id),
+                Component.translatable("block.djparties.regie_console")), buf -> {
+            buf.writeBlockPos(main);
+            buf.writeUUID(id);
+        });
+        RegieService.open(sp.server, sp, id);
+        return InteractionResult.CONSUME;
+    }
+
+    @Override
+    @SuppressWarnings("deprecation")
+    public void onRemove(BlockState state, Level level, BlockPos pos, BlockState newState, boolean moved) {
+        if (!state.is(newState.getBlock()) && state.getValue(PART) == Part.MAIN && !level.isClientSide
+                && level.getBlockEntity(pos) instanceof RegieConsoleBlockEntity be && be.network() != null) {
+            RegieService.delete(level.getServer(), be.network());
+        }
+        super.onRemove(state, level, pos, newState, moved);
     }
 
     /** Si l'autre moitie disparait, celle-ci disparait aussi. */

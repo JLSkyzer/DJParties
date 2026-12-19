@@ -2,7 +2,10 @@ package fr.killian.djparties.registry;
 
 import fr.killian.djparties.DJParties;
 import fr.killian.djparties.block.ComputerBlock;
+import fr.killian.djparties.block.DanceFloorBlock;
+import fr.killian.djparties.block.MirrorBallBlock;
 import fr.killian.djparties.block.RegieConsoleBlock;
+import fr.killian.djparties.block.StageLightBlock;
 import fr.killian.djparties.block.RegieMachineBlock;
 import fr.killian.djparties.block.RegieMachineBlock.Kind;
 import fr.killian.djparties.block.RegieRackBlock;
@@ -26,6 +29,11 @@ public final class ModBlocks {
     public static final RegistryObject<Block> WATER_CANNON = BLOCKS.register("water_cannon", () -> new RegieMachineBlock(Kind.WATER));
     public static final RegistryObject<Block> FLAME_THROWER = BLOCKS.register("flame_thrower", () -> new RegieMachineBlock(Kind.FLAME));
     public static final RegistryObject<Block> CONFETTI_CANNON = BLOCKS.register("confetti_cannon", () -> new RegieMachineBlock(Kind.CONFETTI));
+
+    public static final RegistryObject<Block> STROBE = BLOCKS.register("stage_strobe", () -> new StageLightBlock(StageLightBlock.Kind.STROBE));
+    public static final RegistryObject<Block> SPOT = BLOCKS.register("stage_spot", () -> new StageLightBlock(StageLightBlock.Kind.SPOT));
+    public static final RegistryObject<Block> MIRROR_BALL = BLOCKS.register("mirror_ball", MirrorBallBlock::new);
+    public static final RegistryObject<Block> DANCE_FLOOR = BLOCKS.register("dance_floor", DanceFloorBlock::new);
 
     private ModBlocks() {}
 }

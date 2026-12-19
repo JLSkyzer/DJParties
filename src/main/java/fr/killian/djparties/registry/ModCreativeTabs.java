@@ -27,6 +27,11 @@ public final class ModCreativeTabs {
                         output.accept(ModItems.WATER_CANNON.get());
                         output.accept(ModItems.FLAME_THROWER.get());
                         output.accept(ModItems.CONFETTI_CANNON.get());
+                        output.accept(ModItems.STROBE.get());
+                        output.accept(ModItems.SPOT.get());
+                        output.accept(ModItems.MIRROR_BALL.get());
+                        output.accept(ModItems.DANCE_FLOOR.get());
+                        output.accept(ModItems.LINK_REMOTE.get());
                     })
                     .build());
 

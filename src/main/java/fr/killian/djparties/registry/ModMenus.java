@@ -19,5 +19,8 @@ public final class ModMenus {
     public static final RegistryObject<MenuType<TurntableMenu>> TURNTABLE = TYPES.register("turntable",
             () -> IForgeMenuType.create((id, inventory, buf) -> new TurntableMenu(id, inventory, buf.readBlockPos())));
 
+    public static final RegistryObject<MenuType<fr.killian.djparties.menu.RegieMenu>> REGIE = TYPES.register("regie",
+            () -> IForgeMenuType.create((id, inventory, buf) -> new fr.killian.djparties.menu.RegieMenu(id, inventory, buf.readBlockPos(), buf.readUUID())));
+
     private ModMenus() {}
 }

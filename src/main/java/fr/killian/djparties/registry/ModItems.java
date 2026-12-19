@@ -33,5 +33,15 @@ public final class ModItems {
     public static final RegistryObject<Item> CONFETTI_CANNON =
             ITEMS.register("confetti_cannon", () -> new BlockItem(ModBlocks.CONFETTI_CANNON.get(), new Item.Properties()));
 
+    public static final RegistryObject<Item> STROBE =
+            ITEMS.register("stage_strobe", () -> new BlockItem(ModBlocks.STROBE.get(), new Item.Properties()));
+    public static final RegistryObject<Item> SPOT =
+            ITEMS.register("stage_spot", () -> new BlockItem(ModBlocks.SPOT.get(), new Item.Properties()));
+    public static final RegistryObject<Item> MIRROR_BALL =
+            ITEMS.register("mirror_ball", () -> new BlockItem(ModBlocks.MIRROR_BALL.get(), new Item.Properties()));
+    public static final RegistryObject<Item> DANCE_FLOOR =
+            ITEMS.register("dance_floor", () -> new BlockItem(ModBlocks.DANCE_FLOOR.get(), new Item.Properties()));
+    public static final RegistryObject<Item> LINK_REMOTE = ITEMS.register("link_remote", fr.killian.djparties.item.LinkRemoteItem::new);
+
     private ModItems() {}
 }

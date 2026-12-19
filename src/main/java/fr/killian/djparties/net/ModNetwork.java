@@ -11,7 +11,7 @@ import net.minecraftforge.network.NetworkRegistry;
 import net.minecraftforge.network.simple.SimpleChannel;
 
 public final class ModNetwork {
-    private static final String PROTOCOL = "1";
+    private static final String PROTOCOL = "2";
     public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             new ResourceLocation(DJParties.MOD_ID, "main"), () -> PROTOCOL, PROTOCOL::equals, PROTOCOL::equals);
 
@@ -39,6 +39,12 @@ public final class ModNetwork {
                 .encoder(RequestAudio::encode).decoder(RequestAudio::decode)
                 .consumerMainThread(ServerHandlers::onRequestAudio).add();
 
+        CHANNEL.messageBuilder(RegiePackets.Command.class, id++, NetworkDirection.PLAY_TO_SERVER)
+                .encoder(RegiePackets.Command::encode).decoder(RegiePackets.Command::decode)
+                .consumerMainThread(RegiePackets::onCommand).add();
+        CHANNEL.messageBuilder(RegiePackets.State.class, id++, NetworkDirection.PLAY_TO_CLIENT)
+                .encoder(RegiePackets.State::encode).decoder(RegiePackets.State::decode)
+                .consumerMainThread((m, c) -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> ClientHandlers.onRegie(m.snapshot()))).add();
         CHANNEL.messageBuilder(MixUpdate.class, id++, NetworkDirection.PLAY_TO_SERVER)
                 .encoder(MixUpdate::encode).decoder(MixUpdate::decode)
                 .consumerMainThread(ServerHandlers::onMixUpdate).add();

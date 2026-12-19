@@ -366,6 +366,57 @@ for name, mdl in (("regie_rack", rack), ("smoke_machine", smoke), ("spark_machin
                   ("flame_thrower", fire), ("confetti_cannon", conf)):
     write_json(models / f"{name}.json", mdl.to_json(DISPLAY_1))
 
+
+# ---- lumieres de scene : stroboscope, projecteur, boule a facettes (variantes eteint / allume)
+def strobe(on):
+    m = Model()
+    m.box(3, 13, 0, 7, 3, 13, "#2a2f39", "#1b1e25", front="#1b1e25", down=True)
+    m.box(2.5, 13.5, 0, 1.2, 2.5, 13.5, "#14161b", "#14161b", down=True)
+    lens = "#ffffff" if on else "#cbd5e1"
+    m.box(4, 12, 1.8, 5.8, 2.55, 3.0, lens, lens, front=lens)
+    for i in range(4):                                                                   # barres de grille
+        m.box(4 + i * 2.0 + 0.9, 4 + i * 2.0 + 1.2, 1.8, 5.8, 2.45, 2.6, "#14161b", "#14161b", front="#14161b")
+    if on:
+        m.box(3.4, 12.6, 1.4, 6.2, 2.4, 2.55, "#fde68a", "#fde68a", front="#fde68a")      # halo
+    m.box(5.0, 11.0, 7.0, 7.6, 6.0, 10.0, "#14161b", "#14161b")                          # capot
+    m.box(6.4, 9.6, 5.6, 7.0, 3.1, 3.5, "#0b0d12", "#0b0d12", front="#0b0d12")
+    m.box(7.2, 8.8, 6.0, 6.6, 3.05, 3.15, "#34d399" if on else "#4b5563", "#34d399", front="#34d399" if on else "#4b5563")
+    return m
+
+
+def spot(on):
+    m = Model()
+    ang = ("x", 22.5, (0, 7.0, 7.5))
+    m.box(2, 14, 0, 1.2, 2, 14, "#1f2937", "#111827", down=True)
+    m.cyl_y(8, 8, 3.0, 1.2, 3.4, "#334155", "#1e293b")
+    m.box(3.6, 4.8, 3.4, 10.0, 5.5, 11.0, "#475569", "#334155")
+    m.box(11.2, 12.4, 3.4, 10.0, 5.5, 11.0, "#475569", "#334155")
+    m.cyl_z(8, 7.0, 3.0, 2.0, 11.5, "#1e293b", "#0f172a", "#0f172a", rot=ang, back="#0f172a")
+    m.cyl_z(8, 7.0, 3.4, 0.5, 2.0, "#334155", "#1e293b", "#334155", rot=ang)
+    m.cyl_z(8, 7.0, 2.4, 0.3, 0.7, "#ffffff" if on else "#9ca3af", "#e5e7eb", "#ffffff" if on else "#9ca3af", rot=ang)
+    m.cyl_z(8, 7.0, 3.2, 6.0, 6.6, "#a78bfa", "#7c3aed", "#a78bfa", rot=ang)
+    return m
+
+
+def ball(on):
+    m = Model()
+    m.box(7.5, 8.5, 12.5, 16.0, 7.5, 8.5, "#9ca3af", "#6b7280")                         # fil de suspension
+    m.box(6.0, 10.0, 12.2, 13.0, 6.0, 10.0, "#4b5563", "#374151")
+    cols = ("#ffffff", "#bfdbfe", "#fbcfe8", "#fef08a") if on else ("#e5e7eb", "#9ca3af", "#cbd5e1", "#6b7280")
+    for i in range(10):
+        y1 = 1.0 + i * 1.1
+        dy = (y1 + 0.55) - 6.6
+        r = max(0.6, math.sqrt(max(0.0, 5.6 * 5.6 - dy * dy)))
+        m.cyl_y(8, 8, r, y1, y1 + 1.1, cols[i % 4], cols[(i + 1) % 4], step=0.7)
+    return m
+
+
+for name, fn in (("stage_strobe", strobe), ("stage_spot", spot)):
+    for on in (False, True):
+        write_json(models / f"{name}_{'on' if on else 'off'}.json", fn(on).to_json(DISPLAY_1))
+for on in (False, True):
+    write_json(models / f"mirror_ball_{'on' if on else 'off'}.json", ball(on).to_json(DISPLAY_1))
+
 # etats de bloc
 YROT = {"north": 0, "east": 90, "south": 180, "west": 270}
 states = RES / "blockstates"
@@ -375,14 +426,31 @@ for name in ("regie_rack", "smoke_machine", "water_cannon", "flame_thrower", "co
     write_json(states / f"{name}.json", {"variants": {f"facing={f}": {"model": f"djparties:block/{name}", "y": y} for f, y in YROT.items()}})
 write_json(states / "spark_machine.json", {"multipart": [{"apply": {"model": "djparties:block/spark_machine"}}]})
 
+
+for name in ("stage_strobe", "stage_spot"):
+    write_json(states / f"{name}.json", {"variants": {f"facing={f},on={o}": {"model": f"djparties:block/{name}_{'on' if o == 'true' else 'off'}", "y": y}
+                                                      for f, y in YROT.items() for o in ("false", "true")}})
+write_json(states / "mirror_ball.json", {"variants": {f"on={o}": {"model": f"djparties:block/mirror_ball_{'on' if o == 'true' else 'off'}"} for o in ("false", "true")}})
+variants = {}
+for o in ("false", "true"):
+    for p in range(8):
+        variants[f"on={o},pattern={p}"] = {"model": "djparties:block/dance_floor_" + (f"p{p}" if o == "true" else "off")}
+write_json(states / "dance_floor.json", {"variants": variants})
+write_json(models / "dance_floor_off.json", {"parent": "minecraft:block/cube_all", "textures": {"all": "djparties:block/dance_floor_off"}})
+for p in range(8):
+    write_json(models / f"dance_floor_p{p}.json", {"parent": "minecraft:block/cube_all", "textures": {"all": f"djparties:block/dance_floor_{p}"}})
+
 # modeles d'objets
 items = RES / "models/item"
+for name, fn in (("stage_strobe", "stage_strobe_off"), ("stage_spot", "stage_spot_off"), ("mirror_ball", "mirror_ball_off"), ("dance_floor", "dance_floor_p0")):
+    write_json(items / f"{name}.json", {"parent": f"djparties:block/{fn}"})
+write_json(items / "link_remote.json", {"parent": "minecraft:item/handheld", "textures": {"layer0": "djparties:item/link_remote"}})
 write_json(items / "regie_console.json", {"parent": "djparties:block/regie_console_item"})
 for name in ("regie_rack", "smoke_machine", "spark_machine", "water_cannon", "flame_thrower", "confetti_cannon"):
     write_json(items / f"{name}.json", {"parent": f"djparties:block/{name}"})
 
 # tables de butin
-for name in ("regie_console", "regie_rack", "smoke_machine", "spark_machine", "water_cannon", "flame_thrower", "confetti_cannon"):
+for name in ("regie_console", "regie_rack", "smoke_machine", "spark_machine", "water_cannon", "flame_thrower", "confetti_cannon", "stage_strobe", "stage_spot", "mirror_ball", "dance_floor"):
     cond = [{"condition": "minecraft:survives_explosion"}]
     if name == "regie_console":
         cond.append({"condition": "minecraft:block_state_property", "block": "djparties:regie_console", "properties": {"part": "main"}})
@@ -528,3 +596,48 @@ print("console : principale", len(console_main), "exterieure", len(console_ext),
       "| spark", len(spark.elements), "| eau", len(water.elements), "| feu", len(fire.elements), "| confettis", len(conf.elements),
       "| palette", len(palette))
 print("ecrit", out)
+
+
+# ---- sol lumineux : 8 motifs + eteint (16 x 16)
+PAT = [("#ec4899", "#22d3ee"), ("#facc15", "#3b82f6"), None, None, None, ("#ef4444", "#f8fafc"), ("#34d399", "#8b5cf6"), None]
+RAINBOW = ["#ef4444", "#f97316", "#facc15", "#34d399", "#3b82f6", "#8b5cf6"]
+
+
+def floor_tex(kind, p=None):
+    im = Image.new("RGBA", (16, 16), "#07080a")
+    d = ImageDraw.Draw(im)
+    for ty in range(4):
+        for tx in range(4):
+            if kind == "off":
+                col = ["#14161b", "#1b1e25"][(tx + ty) % 2]
+            elif PAT[p] is not None:
+                col = PAT[p][(tx + ty) % 2]
+            elif p == 2:
+                col = RAINBOW[(ty + 1) % 6]
+            elif p == 3:
+                col = RAINBOW[(tx * 2 + 1) % 6]
+            elif p == 4:
+                col = RAINBOW[(tx + ty) % 6]
+            else:
+                col = RAINBOW[(tx * 4 + ty) % 6]
+            d.rectangle([tx * 4 + 1, ty * 4 + 1, tx * 4 + 3, ty * 4 + 3], fill=col)
+    return im
+
+
+tdir = RES / "textures/block"
+floor_tex("off").save(tdir / "dance_floor_off.png")
+for p in range(8):
+    floor_tex("on", p).save(tdir / f"dance_floor_{p}.png")
+idir = RES / "textures/item"
+idir.mkdir(parents=True, exist_ok=True)
+rem = Image.new("RGBA", (16, 16), (0, 0, 0, 0))
+dr = ImageDraw.Draw(rem)
+dr.rectangle([6, 5, 10, 14], fill="#2a2f39", outline="#14161b")
+dr.rectangle([7, 7, 9, 8], fill="#22d3ee")
+dr.rectangle([7, 10, 9, 11], fill="#f97316")
+dr.rectangle([7, 12, 9, 13], fill="#ec4899")
+dr.rectangle([7, 1, 9, 5], fill="#8b93a3")
+dr.rectangle([6, 0, 10, 1], fill="#22d3ee")
+dr.point([(4, 1), (12, 1), (3, 2), (13, 2)], fill="#22d3ee")
+rem.save(idir / "link_remote.png")
+print("sol et telecommande ecrits")

@@ -16,6 +16,7 @@ public final class ClientSetup {
         event.enqueueWork(() -> {
             MenuScreens.register(ModMenus.COMPUTER.get(), ComputerScreen::new);
             MenuScreens.register(ModMenus.TURNTABLE.get(), fr.killian.djparties.client.ui.TurntableScreen::new);
+            MenuScreens.register(ModMenus.REGIE.get(), fr.killian.djparties.client.ui.RegieScreen::new);
             AudioCache.prune();
         });
     }

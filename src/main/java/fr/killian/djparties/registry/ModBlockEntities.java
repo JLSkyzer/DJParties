@@ -18,5 +18,10 @@ public final class ModBlockEntities {
     public static final RegistryObject<BlockEntityType<TurntableBlockEntity>> TURNTABLE = TYPES.register("turntable",
             () -> BlockEntityType.Builder.of(TurntableBlockEntity::new, ModBlocks.TURNTABLE.get()).build(null));
 
+    public static final RegistryObject<BlockEntityType<fr.killian.djparties.block.entity.StageFxBlockEntity>> STAGE_FX = TYPES.register("stage_fx",
+            () -> BlockEntityType.Builder.of(fr.killian.djparties.block.entity.StageFxBlockEntity::new, ModBlocks.SPOT.get(), ModBlocks.MIRROR_BALL.get()).build(null));
+    public static final RegistryObject<BlockEntityType<fr.killian.djparties.block.entity.RegieConsoleBlockEntity>> REGIE_CONSOLE = TYPES.register("regie_console",
+            () -> BlockEntityType.Builder.of(fr.killian.djparties.block.entity.RegieConsoleBlockEntity::new, ModBlocks.REGIE_CONSOLE.get()).build(null));
+
     private ModBlockEntities() {}
 }

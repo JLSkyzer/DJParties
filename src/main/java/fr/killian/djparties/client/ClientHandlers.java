@@ -25,4 +25,9 @@ public final class ClientHandlers {
     }
 
     private ClientHandlers() {}
+
+    public static void onRegie(fr.killian.djparties.regie.RegieSnapshot snapshot) {
+        ClientState.regie = snapshot;
+        ClientState.regieAt = System.currentTimeMillis();
+    }
 }

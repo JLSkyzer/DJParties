@@ -1,0 +1,10 @@
+{
+ "variants": {
+  "on=false": {
+   "model": "djparties:block/mirror_ball_off"
+  },
+  "on=true": {
+   "model": "djparties:block/mirror_ball_on"
+  }
+ }
+}

@@ -49,6 +49,10 @@
     "djparties:illuminant_red_block",
     "djparties:illuminant_red_block_on",
     "djparties:illuminant_black_block",
-    "djparties:illuminant_black_block_on"
+    "djparties:illuminant_black_block_on",
+    "djparties:stage_strobe",
+    "djparties:stage_spot",
+    "djparties:mirror_ball",
+    "djparties:dance_floor"
   ]
 }

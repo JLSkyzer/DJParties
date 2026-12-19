@@ -23,4 +23,8 @@ public final class ClientState {
     }
 
     private ClientState() {}
+
+    /** Derniere etat de la regie ouverte, tel que le serveur l'a diffuse. */
+    public static volatile fr.killian.djparties.regie.RegieSnapshot regie;
+    public static volatile long regieAt;
 }
