@@ -44,7 +44,7 @@ public final class ToolLocator {
                 && Files.isRegularFile(cached.ffmpeg())) {
             return cached;
         }
-        Path ffmpeg = find("ffmpeg");
+        Path ffmpeg = findUsable("ffmpeg", "-version");
         if (ffmpeg == null) {
             ffmpeg = installFfmpeg();
         }
@@ -53,7 +53,7 @@ public final class ToolLocator {
             cached = new Tools(null, ffmpeg);
             return cached;
         }
-        Path ytDlp = find("yt-dlp");
+        Path ytDlp = findUsable("yt-dlp", "--version");
         if (ytDlp == null) {
             ytDlp = install();
         } else if (ytDlp.startsWith(toolsDir) && isOlderThan(ytDlp, UPDATE_AFTER)) {
@@ -121,6 +121,30 @@ public final class ToolLocator {
         try {
             return Files.getLastModifiedTime(file).toInstant().isBefore(Instant.now().minus(age));
         } catch (IOException e) {
+            return false;
+        }
+    }
+
+    /**
+     * Comme {@link #find}, mais l'outil doit se lancer pour de vrai. Un fichier depose par FTP ou par le panneau de l'hebergeur perd
+     * son droit d'execution (ou peut etre le mauvais binaire, ex. un .exe) : on essaie de lui rendre ce droit, et s'il ne se lance toujours
+     * pas on l'ignore, ce qui declenche l'installation d'un bon exemplaire par-dessus.
+     */
+    Path findUsable(String name, String versionArg) {
+        Path found = find(name);
+        if (found == null || runs(found, versionArg)) {
+            return found;
+        }
+        if (!found.toFile().canExecute() && found.toFile().setExecutable(true) && runs(found, versionArg)) {
+            return found;
+        }
+        return null;   // inutilisable : l'appelant installe un bon exemplaire dans le dossier du mod (par-dessus le mauvais fichier)
+    }
+
+    private static boolean runs(Path tool, String versionArg) {
+        try {
+            return ProcessRunner.run(List.of(tool.toString(), versionArg), Duration.ofSeconds(20), 1 << 16).exitCode() == 0;
+        } catch (DownloadException e) {
             return false;
         }
     }

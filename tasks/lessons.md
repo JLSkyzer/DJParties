@@ -18,3 +18,5 @@ Format : [date] | ce qui a mal tourné | cause | règle
 [2026-12-19] | Fermer un ecran de menu avec `setScreen(null)` laisse le menu ouvert cote serveur | seul `player.closeContainer()` envoie le paquet de fermeture | dans les scenarios de film, fermer par `closeContainer()`
 [2026-12-19] | Caractere "→" affiche comme un carre dans l'interface | la police du mod n'a pas ce glyphe | rester sur l'ASCII et les accents latins dans les textes de l'interface
 [2026-12-19] | `trackId` de demonstration "demo" a fait planter le client | `AudioCache` n'accepte que des UUID | utiliser un UUID, meme pour un faux son
+[2026-12-19] | "Missing tool on the server (ffmpeg or yt-dlp)" alors que les fichiers etaient dans tools/ | un fichier depose par FTP perd son droit d'execution (ou est un mauvais binaire) et find() l'acceptait des qu'il existait ; la meme cle d'erreur sert aussi au 401 du relais | tester qu'un outil se lance (-version) avant de s'y fier, rendre le droit d'execution, sinon le remplacer ; regarder les journaux du relais pour departager les deux causes
+
