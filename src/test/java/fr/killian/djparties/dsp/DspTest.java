@@ -317,4 +317,64 @@ class DspTest {
         assertEquals(MixState.RADIUS_MAX, m.radius);
         assertEquals(1f, m.crossfader);
     }
+
+    /** Voie A coupee au crossfader : on ne l'entend pas, sauf au casque ; relacher le casque rend le melange general. */
+    @Test
+    void cueLetsTheDjHearADeckThatTheAudienceDoesNot() {
+        MixerCore core = new MixerCore();
+        MixState s = new MixState();
+        s.crossfader = 1;   // tout sur B : A est coupee
+        s.master = 1;
+        s.a.trackId = "x";
+        s.a.durationMs = 5000;
+        s.a.playing = true;
+        s.a.gain = 1;
+        core.voice(0).setTrack("x", tone(440, 5, 0.6));
+        core.setState(s);
+        float[] out = new float[2 * 4096];
+        for (int b = 0; b < 6; b++) {
+            core.render(out, 4096, 1f);
+        }
+        double silent = rms(out, 0, out.length);
+        assertTrue(silent < 0.01, "A est coupee : rien dans le melange (" + silent + ")");
+        core.setCue(0, true);
+        for (int b = 0; b < 4; b++) {
+            core.render(out, 4096, 1f);
+        }
+        double heard = rms(out, 0, out.length);
+        assertTrue(heard > 0.2, "au casque la voie A s'entend (" + heard + ")");
+        core.render(out, 4096, 0f, 0.5f);   // plus loin que le rayon : le melange est a zero, le casque ne depend pas de la distance
+        assertTrue(rms(out, 0, out.length) > 0.05, "le casque ne suit pas l'attenuation de distance");
+        core.setCue(0, false);
+        for (int b = 0; b < 4; b++) {
+            core.render(out, 4096, 1f);
+        }
+        assertTrue(rms(out, 0, out.length) < 0.01, "casque relache : retour au melange general");
+    }
+
+    @Test
+    void cueBlendsWithoutClicks() {
+        MixerCore core = new MixerCore();
+        MixState s = new MixState();
+        s.crossfader = 1;
+        s.master = 1;
+        s.a.trackId = "x";
+        s.a.durationMs = 5000;
+        s.a.playing = true;
+        s.a.gain = 1;
+        core.voice(0).setTrack("x", tone(200, 5, 0.5));
+        core.setState(s);
+        float[] out = new float[2 * 2048];
+        for (int b = 0; b < 4; b++) {
+            core.render(out, 2048, 1f);
+        }
+        core.setCue(0, true);
+        core.render(out, 2048, 1f);
+        double maxJump = 0;
+        for (int i = 1; i < 2048; i++) {
+            maxJump = Math.max(maxJump, Math.abs(out[2 * i] - out[2 * (i - 1)]));
+        }
+        // une sinusoide de 200 Hz a 0,5 varie d'au plus ~0,03 par echantillon ; un clic ferait un saut bien plus grand
+        assertTrue(maxJump < 0.06, "pas de clic a l'enclenchement du casque : " + maxJump);
+    }
 }

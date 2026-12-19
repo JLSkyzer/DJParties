@@ -157,6 +157,8 @@ public final class MixSession {
     /** Le DJ ferme son ecran : la session continue comme celle d'un auditeur (et s'eteindra si le serveur n'envoie plus rien). */
     public void demote() {
         local = false;
+        core.setCue(0, false);   // plus d'ecran : plus de casque
+        core.setCue(1, false);
         lastSyncMs = System.currentTimeMillis();
     }
 
@@ -215,7 +217,7 @@ public final class MixSession {
                     sleepMs(6);
                 } else {
                     // Sans peripherique audio le mixeur tourne quand meme, en temps reel : positions et vu-metres restent vrais.
-                    core.render(mix, FRAMES, listenerGain * volume);
+                    core.render(mix, FRAMES, listenerGain * volume, volume);
                     framesRendered += FRAMES;
                     next += (long) (FRAMES * 1e9 / MixerCore.RATE);
                     long wait = (next - System.nanoTime()) / 1_000_000;
@@ -247,7 +249,7 @@ public final class MixSession {
     }
 
     private void fill(int buffer, float[] mix, ShortBuffer pcm) {
-        core.render(mix, FRAMES, listenerGain * volume);
+        core.render(mix, FRAMES, listenerGain * volume, volume);
         framesRendered += FRAMES;
         pcm.clear();
         for (float v : mix) {

@@ -24,7 +24,7 @@ import org.lwjgl.glfw.GLFW;
  * ({@link ClientState#regie}) : un autre operateur qui change un reglage le fait changer ici dans les 100 ms.
  */
 public class RegieScreen extends AbstractContainerScreen<RegieMenu> {
-    private static final int EFFECTS_X = 40, EFFECTS_Y = 110, CARD_W = 200, CARD_GAP = 12, CARD_H = 300;
+    private static final int EFFECTS_X = 40, EFFECTS_Y = 110, CARD_W = 200, CARD_GAP = 12, CARD_H = 306;
     private static final int LIGHTS_X = 40, LIGHTS_Y = 440, LIGHTS_W = 1060, LIGHT_ROW_H = 54;
     private static final int SCENES_X = 40, SCENES_Y = 960;
     private static final int DEV_X = 1140, DEV_Y = 110, DEV_W = 740, DEV_H = 560, DEV_ROW_H = 58;
@@ -122,7 +122,7 @@ public class RegieScreen extends AbstractContainerScreen<RegieMenu> {
         Ui.disc(g, bx + 20, 46, 14, flash ? Ui.ACCENT : hasBeat ? Ui.withAlpha(Ui.ACCENT, 90) : Ui.LINE);
         String tempo = hasBeat ? I18n.get("djparties.regie.bpm", Math.round(s.bpm())) : I18n.get("djparties.regie.no_beat");
         Ui.text(g, tempo, bx + 50, 28, 32, hasBeat ? Ui.TEXT : Ui.MUTED);
-        Ui.text(g, I18n.get("djparties.regie.viewers", s.viewers()), 1180, 28, 32, Ui.MUTED);
+        Ui.text(g, I18n.get("djparties.regie.viewers", s.viewers()), 1140, 14, 28, Ui.MUTED);
         // arret d'urgence
         int x = 1500, y = 12, w = 380, h = 66;
         int color = s.emergency() ? Ui.GOOD : Ui.BAD;
@@ -131,7 +131,7 @@ public class RegieScreen extends AbstractContainerScreen<RegieMenu> {
         Ui.textCentered(g, I18n.get(s.emergency() ? "djparties.regie.resume" : "djparties.regie.stop"), x + w / 2, y + 16, 34, 0xFF0B0D12);
         hit(x, y, w, h, () -> send(RegieOp.EMERGENCY, s.emergency() ? 0 : 1, 0, ""));
         if (s.emergency()) {
-            Ui.text(g, I18n.get("djparties.regie.locked"), 1180, 58, 24, Ui.BAD);
+            Ui.text(g, Ui.fit(I18n.get("djparties.regie.locked"), 22, 340), 1140, 52, 22, Ui.BAD);
         }
     }
 
@@ -161,30 +161,30 @@ public class RegieScreen extends AbstractContainerScreen<RegieMenu> {
             Mode m = s.effects()[i];
             boolean active = m != Mode.OFF && !s.emergency();
             int glow = active ? Ui.withAlpha(t.color, 60 + (int) (30 * Math.sin(System.currentTimeMillis() / 160.0))) : 0;
-            Ui.rrect(g, x, y, CARD_W, CARD_H - 40, 14, Ui.PANEL);
+            Ui.rrect(g, x, y, CARD_W, CARD_H - 40, 14, Ui.PANEL);   // 266 de haut : de y = 150 a 416
             if (active) {
                 Ui.border(g, x, y, CARD_W, CARD_H - 40, 3, Ui.withAlpha(t.color, 200));
                 Ui.rect(g, x + 3, y + 3, CARD_W - 6, 90, glow);
             }
-            icon(g, t, x + CARD_W / 2, y + 62, 38, active ? t.color : Ui.mix(t.color, Ui.BG, 0.45f));
-            Ui.textCentered(g, I18n.get("djparties.regie.device." + t.id), x + CARD_W / 2, y + 112, 28, Ui.TEXT);
-            Ui.textCentered(g, I18n.get(n == 0 ? "djparties.regie.none_linked" : "djparties.regie.linked_count", n), x + CARD_W / 2, y + 146, 22,
+            icon(g, t, x + CARD_W / 2, y + 52, 34, active ? t.color : Ui.mix(t.color, Ui.BG, 0.45f));
+            Ui.textCentered(g, I18n.get("djparties.regie.device." + t.id), x + CARD_W / 2, y + 94, 28, Ui.TEXT);
+            Ui.textCentered(g, I18n.get(n == 0 ? "djparties.regie.none_linked" : "djparties.regie.linked_count", n), x + CARD_W / 2, y + 126, 22,
                     n == 0 ? Ui.BAD : Ui.MUTED);
             // quatre modes sur deux lignes
             Mode[] ms = Mode.FOR_EFFECTS;
             int bw = (CARD_W - 28) / 2;
             for (int k = 0; k < ms.length; k++) {
                 Mode mm = ms[k];
-                int bx = x + 14 + (k % 2) * bw, by = y + 180 + (k / 2) * 56;
+                int bx = x + 14 + (k % 2) * bw, by = y + 158 + (k / 2) * 52;
                 boolean on = mm == m;
                 boolean locked = s.emergency() && mm != Mode.OFF;
-                int bg = on ? (mm == Mode.OFF ? Ui.LINE : t.color) : hover(bx, by, bw - 6, 48) && !locked ? Ui.PANEL_HI : 0xFF10131a;
-                Ui.rrect(g, bx, by, bw - 6, 48, 8, bg);
-                Ui.textCentered(g, I18n.get("djparties.regie.mode." + MODE_KEYS[mm.ordinal()]), bx + (bw - 6) / 2, by + 12, 24,
+                int bg = on ? (mm == Mode.OFF ? Ui.LINE : t.color) : hover(bx, by, bw - 6, 44) && !locked ? Ui.PANEL_HI : 0xFF10131a;
+                Ui.rrect(g, bx, by, bw - 6, 44, 8, bg);
+                Ui.textCentered(g, I18n.get("djparties.regie.mode." + MODE_KEYS[mm.ordinal()]), bx + (bw - 6) / 2, by + 10, 24,
                         on ? (mm == Mode.OFF ? Ui.TEXT : 0xFF0B0D12) : locked ? Ui.LINE : Ui.MUTED);
                 if (!locked) {
                     final int slot = i;
-                    hit(bx, by, bw - 6, 48, () -> send(RegieOp.SET_EFFECT, slot, mm.ordinal(), ""));
+                    hit(bx, by, bw - 6, 44, () -> send(RegieOp.SET_EFFECT, slot, mm.ordinal(), ""));
                 }
             }
         }
@@ -254,6 +254,7 @@ public class RegieScreen extends AbstractContainerScreen<RegieMenu> {
             String label = d.name().isEmpty() ? I18n.get("djparties.regie.device." + d.type().id) : d.name();
             String idKey = d.id().toString();
             if (idKey.equals(renamingId)) {
+                Ui.rrect(g, DEV_X + 56, y + 2, 258, DEV_ROW_H - 10, 8, 0xFF0B0D12);
                 renameBox.render(g, DEV_X + 60, y + 3, 250, DEV_ROW_H - 12, 24);
             } else {
                 Ui.text(g, Ui.fit(label, 26, 220), DEV_X + 60, y + 6, 26, Ui.TEXT);
@@ -346,6 +347,7 @@ public class RegieScreen extends AbstractContainerScreen<RegieMenu> {
         int bx = ACCESS_X + ACCESS_W - 24 - 330;
         smallButton(g, bx, ACCESS_Y + 10, 330, 34, I18n.get(s.openAccess() ? "djparties.regie.access.close" : "djparties.regie.access.open"),
                 s.openAccess() ? Ui.GOOD : Ui.MUTED, true, () -> send(RegieOp.OPEN_ACCESS, s.openAccess() ? 0 : 1, 0, ""));
+        Ui.rrect(g, ACCESS_X + 24, ACCESS_Y + 62, 330, 44, 10, guestBox.focused ? Ui.mix(Ui.PANEL_HI, Ui.ACCENT, 0.18f) : 0xFF0B0D12);
         guestBox.render(g, ACCESS_X + 24, ACCESS_Y + 62, 330, 44, 24);
         hit(ACCESS_X + 24, ACCESS_Y + 62, 330, 44, () -> {
             guestBox.focused = true;

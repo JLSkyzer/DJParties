@@ -476,7 +476,7 @@ public final class RegieService {
                 case STROBE -> tick % 4 < 2;
                 default -> false;
             };
-            applyGroup(server, n, g, want);
+            applyGroup(server, n, g, want, m);
             n.groupDirty[g] = false;
         }
         if (tick % PRUNE_EVERY == 0) {
@@ -550,13 +550,20 @@ public final class RegieService {
         }
     }
 
-    private static void applyGroup(MinecraftServer server, Network n, int group, boolean want) {
+    private static void applyGroup(MinecraftServer server, Network n, int group, boolean want, Mode mode) {
         for (Device d : n.devices) {
             if (d.type != DeviceType.LIGHT || d.group != group || TESTS.containsKey(d.id) || !reachable(n, d.dimension, d.pos)) {
                 continue;
             }
-            setLit(server, d, want);
+            // un sol lumineux « sur le temps » reste allume et change de motif a chaque temps (il ne clignote pas)
+            boolean keepLit = (mode == Mode.BEAT || mode == Mode.ALT) && isFloor(server, d);
+            setLit(server, d, want || keepLit);
         }
+    }
+
+    private static boolean isFloor(MinecraftServer server, Device d) {
+        ServerLevel level = levelOf(server, d.dimension);
+        return level != null && level.hasChunkAt(d.pos) && level.getBlockState(d.pos).getBlock() instanceof DanceFloorBlock;
     }
 
     /** Sans prevenir les voisins : les lampes de Simply Light se remettent sur la redstone a chaque changement de voisin, et se battraient entre elles. */

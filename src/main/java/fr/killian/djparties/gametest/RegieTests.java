@@ -275,9 +275,11 @@ public final class RegieTests {
         link(helper, owner, n, lamp, SLBlocks.ILLUMINANTBLOCK.get(), RegieService.LinkResult.LINKED);
         link(helper, owner, n, alt, SLBlocks.ILLUMINANTBLOCK.get(), RegieService.LinkResult.LINKED);
         cmd(helper, owner, n, RegieOp.SET_DEVICE_GROUP, 1, 0, n.devices.get(2).id.toString());
+        BlockPos floor = new BlockPos(2, 2, 5);
+        link(helper, owner, n, floor, ModBlocks.DANCE_FLOOR.get(), RegieService.LinkResult.LINKED);
         var be = (TurntableBlockEntity) helper.getLevel().getBlockEntity(helper.absolutePos(deck));
         var d = be.state().a;
-        d.trackId = "essai";
+        d.trackId = "00000000-0000-4000-8000-0000000000bb";
         d.durationMs = 200_000;
         d.bpm = 120;
         d.playing = true;
@@ -287,7 +289,16 @@ public final class RegieTests {
         cmd(helper, owner, n, RegieOp.SET_EFFECT, DeviceType.CONFETTI.ordinal(), Mode.BAR.ordinal(), "");
         boolean[] seen = new boolean[4];   // lampe BEAT : allumee puis eteinte ; lampe ALT : allumee puis eteinte
         long[] pulses = {0};
+        java.util.Set<Integer> patterns = new java.util.HashSet<>();
+        int[] floorDark = {0};
         helper.onEachTick(() -> {
+            var fs = helper.getBlockState(floor);
+            if (helper.getTick() > 20) {
+                patterns.add(fs.getValue(fr.killian.djparties.block.DanceFloorBlock.PATTERN));
+                if (!fs.getValue(fr.killian.djparties.block.StageLights.ON)) {
+                    floorDark[0]++;
+                }
+            }
             seen[helper.getBlockState(lamp).getValue(LampBlock.ON) ? 0 : 1] = true;
             seen[helper.getBlockState(alt).getValue(LampBlock.ON) ? 2 : 3] = true;
             if (n.pulseUntil[DeviceType.CONFETTI.ordinal()] > 0) {
@@ -305,6 +316,10 @@ public final class RegieTests {
             }
             if (n.lastBpm != 120 || n.beatCount < 4) {
                 helper.fail("tempo lu : " + n.lastBpm + " BPM, temps " + n.beatCount);
+                return;
+            }
+            if (floorDark[0] != 0 || patterns.size() < 3) {
+                helper.fail("le sol lumineux doit rester allume et changer de motif a chaque temps : " + floorDark[0] + " ticks eteint, motifs " + patterns);
                 return;
             }
             if (pulses[0] == 0) {

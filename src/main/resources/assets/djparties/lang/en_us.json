@@ -253,8 +253,8 @@
   "djparties.regie.no_player": "Player not found: %s",
   "djparties.log.linked": "linked: %s",
   "djparties.log.unlinked": "unlinked: %s",
-  "djparties.log.effect": "%s → %s",
-  "djparties.log.group": "group %s → %s",
+  "djparties.log.effect": "%s : %s",
+  "djparties.log.group": "group %s: %s",
   "djparties.log.stop": "triggered the EMERGENCY STOP",
   "djparties.log.resume": "lifted the emergency stop",
   "djparties.log.scene_saved": "stored scene %s",
@@ -274,5 +274,6 @@
   "djparties.remote.result.not_a_device": "This block cannot be linked",
   "djparties.remote.result.out_of_range": "Out of range (%2$s blocks from the console, or from a rack that is itself in range)",
   "djparties.remote.result.too_many": "Too many linked devices",
-  "djparties.remote.result.wrong_dimension": "Different dimension than the console"
+  "djparties.remote.result.wrong_dimension": "Different dimension than the console",
+  "djparties.dj.cue": "CUE"
 }

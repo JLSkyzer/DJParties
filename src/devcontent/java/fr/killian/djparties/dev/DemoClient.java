@@ -267,6 +267,7 @@ public final class DemoClient {
             case "world" -> world(mc, list);
             case "regie" -> regie(mc, list);
             case "lights" -> lights(mc, list);
+            case "stage" -> stage(mc, list);
             default -> throw new IllegalArgumentException("scenario inconnu : " + SCENARIO);
         }
         return list;
@@ -903,6 +904,209 @@ public final class DemoClient {
         view(mc, l, "lights_1_nuit_rangee1", 0.0, 3.0, -4.0, 0.0, 0.5, 1.0);
         view(mc, l, "lights_2_nuit_rangee3", 0.0, 3.2, 3.0, 0.0, 0.5, 7.0);
         view(mc, l, "lights_3_gauche", -9.0, 2.2, -2.0, -6.0, 0.4, 1.0);
+    }
+
+    // ------------------------------------------------------------------ scenario "stage" : la regie complete, pilotee a la souris
+
+    private static java.util.UUID stageNet;
+    private static net.minecraft.server.level.ServerPlayer bob;
+
+    private static void prepareStage(net.minecraft.server.MinecraftServer server) {
+        var player = server.getPlayerList().getPlayers().get(0);
+        var level = player.serverLevel();
+        level.setDayTime(18000);
+        server.getPlayerList().broadcastAll(new net.minecraft.network.protocol.game.ClientboundSetTimePacket(level.getGameTime(), 18000, true));
+        BlockPos b = player.blockPosition().relative(Direction.SOUTH, 12);
+        scene = b;
+        var air = net.minecraft.world.level.block.Blocks.AIR.defaultBlockState();
+        var stone = net.minecraft.world.level.block.Blocks.SMOOTH_STONE.defaultBlockState();
+        for (int x = -7; x <= 15; x++) {
+            for (int z = -9; z <= 5; z++) {
+                level.setBlock(b.offset(x, -1, z), stone, 2);
+                for (int y = 0; y <= 9; y++) {
+                    level.setBlock(b.offset(x, y, z), air, 2);
+                }
+            }
+        }
+        var north = Direction.NORTH;
+        var console = ModBlocks.REGIE_CONSOLE.get().defaultBlockState().setValue(HorizontalDirectionalBlock.FACING, north);
+        var main = console.setValue(fr.killian.djparties.block.RegieConsoleBlock.PART, fr.killian.djparties.block.RegieConsoleBlock.Part.MAIN);
+        level.setBlock(b, main, 3);
+        ModBlocks.REGIE_CONSOLE.get().setPlacedBy(level, b, main, player, new net.minecraft.world.item.ItemStack(ModItems.REGIE_CONSOLE.get()));
+        var rg = fr.killian.djparties.regie.RegieService.get(server, ((fr.killian.djparties.block.entity.RegieConsoleBlockEntity) level.getBlockEntity(b)).network());
+        stageNet = rg.id;
+        // platine
+        BlockPos deck = b.offset(-4, 0, 0);
+        var tt = ModBlocks.TURNTABLE.get().defaultBlockState().setValue(HorizontalDirectionalBlock.FACING, north);
+        level.setBlock(deck, tt.setValue(fr.killian.djparties.block.TurntableBlock.PART, fr.killian.djparties.block.TurntableBlock.Part.MAIN), 3);
+        level.setBlock(deck.west(), tt.setValue(fr.killian.djparties.block.TurntableBlock.PART, fr.killian.djparties.block.TurntableBlock.Part.EXT), 3);
+        var be = (fr.killian.djparties.block.entity.TurntableBlockEntity) level.getBlockEntity(deck);
+        var a = be.state().a;
+        a.trackId = "00000000-0000-4000-8000-0000000000aa";
+        a.durationMs = 300_000;
+        a.bpm = 120;
+        a.playing = true;
+        be.state().crossfader = -1f;
+        java.util.List<BlockPos> toLink = new ArrayList<>();
+        toLink.add(deck);
+        // rack, machines (face au public : nord)
+        level.setBlock(b.offset(1, 0, 0), ModBlocks.REGIE_RACK.get().defaultBlockState().setValue(HorizontalDirectionalBlock.FACING, north), 3);
+        toLink.add(b.offset(1, 0, 0));
+        var machines = List.of(ModBlocks.SMOKE_MACHINE, ModBlocks.SPARK_MACHINE, ModBlocks.WATER_CANNON, ModBlocks.FLAME_THROWER, ModBlocks.CONFETTI_CANNON);
+        for (int i = 0; i < machines.size(); i++) {
+            BlockPos p = b.offset(3 + i * 2, 0, 0);
+            level.setBlock(p, machines.get(i).get().defaultBlockState().setValue(HorizontalDirectionalBlock.FACING, north), 3);
+            toLink.add(p);
+        }
+        // lumieres de scene : deux projecteurs, un stroboscope, une boule a facettes
+        for (int x : new int[]{1, 13}) {
+            BlockPos p = b.offset(x, 0, 3);
+            level.setBlock(p, ModBlocks.SPOT.get().defaultBlockState().setValue(HorizontalDirectionalBlock.FACING, north), 3);
+            toLink.add(p);
+        }
+        BlockPos strobe = b.offset(7, 0, 3);
+        level.setBlock(strobe, ModBlocks.STROBE.get().defaultBlockState().setValue(HorizontalDirectionalBlock.FACING, north), 3);
+        toLink.add(strobe);
+        BlockPos ball = b.offset(7, 4, -4);
+        level.setBlock(ball, ModBlocks.MIRROR_BALL.get().defaultBlockState(), 3);
+        for (int y = 5; y <= 8; y++) {
+            level.setBlock(b.offset(7, y, -4), net.minecraft.world.level.block.Blocks.CHAIN.defaultBlockState(), 3);
+        }
+        toLink.add(ball);
+        // sol lumineux 7 x 5
+        for (int x = 4; x <= 10; x++) {
+            for (int z = -8; z <= -4; z++) {
+                BlockPos p = b.offset(x, -1, z);
+                level.setBlock(p, ModBlocks.DANCE_FLOOR.get().defaultBlockState(), 3);
+                toLink.add(p);
+            }
+        }
+        // quatre lampes de Simply Light, sur les coins : de la decoration qui se pilote aussi
+        for (int[] c : new int[][]{{-2, -8}, {14, -8}, {-2, 4}, {14, 4}}) {
+            BlockPos p = b.offset(c[0], 0, c[1]);
+            level.setBlock(p, fr.killian.djparties.light.SLBlocks.ILLUMINANTBLOCK_ON.get().defaultBlockState(), 3);
+            toLink.add(p);
+        }
+        for (BlockPos p : toLink) {
+            var r = fr.killian.djparties.regie.RegieService.toggleLink(server, player, rg, level, p);
+            if (r != fr.killian.djparties.regie.RegieService.LinkResult.LINKED) {
+                throw new IllegalStateException("liaison impossible en " + p + " : " + r);
+            }
+        }
+        // groupes : 0 sol, 1 projecteurs, 2 stroboscope, 3 boule, 4 lampes
+        for (var dev : rg.devices) {
+            int g = -1;
+            if (dev.type == fr.killian.djparties.regie.DeviceType.LIGHT) {
+                var s = level.getBlockState(dev.pos);
+                g = s.getBlock() instanceof fr.killian.djparties.block.DanceFloorBlock ? 0
+                        : s.getBlock() instanceof fr.killian.djparties.block.StageLightBlock sl ? (sl.kind() == fr.killian.djparties.block.StageLightBlock.Kind.SPOT ? 1 : 2)
+                        : s.getBlock() instanceof fr.killian.djparties.block.MirrorBallBlock ? 3 : 4;
+            }
+            if (g > 0) {
+                fr.killian.djparties.regie.RegieService.command(server, player, rg.id, fr.killian.djparties.regie.RegieOp.SET_DEVICE_GROUP, g, 0, dev.id.toString());
+            }
+        }
+        // le second operateur
+        bob = net.minecraftforge.common.util.FakePlayerFactory.get(level, new com.mojang.authlib.GameProfile(UUID.nameUUIDFromBytes("Bob".getBytes()), "Bob"));
+        fr.killian.djparties.regie.RegieService.command(server, player, rg.id, fr.killian.djparties.regie.RegieOp.OPEN_ACCESS, 1, 0, "");
+        player.moveTo(b.getX() + 0.5, b.getY() + 0.0, b.getZ() - 3.0);
+    }
+
+    private static int[] card(int i, int mode) {   // centre du bouton de mode d'un effet : (x, y) virtuels
+        int x = 40 + i * 212;
+        return new int[]{x + 14 + (mode % 2) * 86 + 40, 150 + 158 + (mode / 2) * 52 + 22};
+    }
+
+    private static void clickMode(Minecraft mc, List<Step> l, int effect, int mode) {
+        int[] p = card(effect, mode);
+        click(mc, l, p[0], p[1]);
+    }
+
+    private static fr.killian.djparties.regie.Network net(Minecraft mc) {
+        return fr.killian.djparties.regie.RegieService.get(mc.getSingleplayerServer(), stageNet);
+    }
+
+    private static void stage(Minecraft mc, List<Step> l) {
+        step(l, "monter la scene et la regie (serveur)", () -> {
+            var server = mc.getSingleplayerServer();
+            server.execute(() -> prepareStage(server));
+            mc.options.hideGui = true;
+        }, () -> stageNet != null && scene != null && mc.level.getBlockState(scene).is(ModBlocks.REGIE_CONSOLE.get()), 2500);
+        check(l, "50 appareils lies (platine, rack, 5 machines, 2 projecteurs, strobe, boule, 35 dalles, 4 lampes)", () -> net(mc).devices.size() == 50);
+        step(l, "heure", () -> LOGGER.info("[demo] heure client={} serveur={}", mc.level.getDayTime(), mc.getSingleplayerServer().overworld().getDayTime()), () -> true, 0);
+        view(mc, l, "stage_1_avant", 6.5, 3.2, -11.0, 6.5, 0.8, 0.5);
+        say(l, "La régie : console, platine et machines. Tout est lié sans fil.");
+        pause(l, 1200);
+        view(mc, l, "stage_1b_devant_la_console", 0.0, 2.0, -2.0, 0.0, 0.8, 0.5);
+        step(l, "clic droit sur la console", () -> mc.gameMode.useItemOn(mc.player, InteractionHand.MAIN_HAND,
+                new BlockHitResult(Vec3.atCenterOf(scene), Direction.UP, scene, false)),
+                () -> mc.screen instanceof fr.killian.djparties.client.ui.RegieScreen && ClientState.regie != null, 1500);
+        check(l, "le serveur a envoye l'etat complet", () -> ClientState.regie.devices().size() == 50 && ClientState.regie.bpm() == 0);
+        say(l, "La console de régie : effets, lumières, scènes, appareils liés");
+        shot(mc, l, "stage_2_console_vide");
+        pause(l, 1500);
+        say(l, "Fumée en continu");
+        clickMode(mc, l, 0, 1);
+        waitUntil(l, "fumee ON cote serveur", () -> net(mc).effects[0] == fr.killian.djparties.regie.Mode.ON);
+        say(l, "Spark sur chaque temps de la musique");
+        clickMode(mc, l, 1, 2);
+        waitUntil(l, "spark TEMPS", () -> net(mc).effects[1] == fr.killian.djparties.regie.Mode.BEAT);
+        say(l, "Lance-eau à chaque mesure");
+        clickMode(mc, l, 2, 3);
+        waitUntil(l, "eau MESURE", () -> net(mc).effects[2] == fr.killian.djparties.regie.Mode.BAR);
+        say(l, "Confettis en continu");
+        clickMode(mc, l, 4, 1);
+        waitUntil(l, "confettis ON", () -> net(mc).effects[4] == fr.killian.djparties.regie.Mode.ON);
+        // lumieres : mode des groupes 1 (sol) en TEMPS, 2 (projecteurs) ON, 3 (strobo) STROBO, 4 (boule) ON, 5 (lampes) ON
+        say(l, "Le sol change de motif à chaque temps, les projecteurs balaient la salle");
+        for (int[] g : new int[][]{{0, 2}, {1, 1}, {3, 1}, {4, 1}}) {
+            int y = 440 + 40 + g[0] * 54 + 4 + 20;
+            click(mc, l, 520 + g[1] * 112 + 56, y);
+        }
+        waitUntil(l, "sol en TEMPS et projecteurs ON", () -> net(mc).groups[0] == fr.killian.djparties.regie.Mode.BEAT && net(mc).groups[1] == fr.killian.djparties.regie.Mode.ON
+                && net(mc).groups[3] == fr.killian.djparties.regie.Mode.ON && net(mc).groups[4] == fr.killian.djparties.regie.Mode.ON);
+        pause(l, 800);
+        say(l, "Un deuxième opérateur (Bob) allume le lance-feu : l'écran se met à jour tout seul");
+        step(l, "Bob allume le lance-feu", () -> {
+            var server = mc.getSingleplayerServer();
+            server.execute(() -> fr.killian.djparties.regie.RegieService.command(server, bob, stageNet, fr.killian.djparties.regie.RegieOp.SET_EFFECT, 3,
+                    fr.killian.djparties.regie.Mode.ON.ordinal(), ""));
+        }, () -> ClientState.regie != null && ClientState.regie.effects()[3] == fr.killian.djparties.regie.Mode.ON
+                && ClientState.regie.log().stream().anyMatch(s -> s.startsWith("Bob")), 1500);
+        check(l, "le lance-feu est affiche actif et le journal nomme Bob", () -> ClientState.regie.devices().stream()
+                .anyMatch(dv -> dv.type() == fr.killian.djparties.regie.DeviceType.FLAME && dv.active()));
+        check(l, "le tempo de la platine arrive a l'ecran (120 BPM)", () -> Math.round(ClientState.regie.bpm()) == 120);
+        shot(mc, l, "stage_3_console_en_marche");
+        pause(l, 2500);
+        say(l, "Mémoriser la scène 1");
+        click(mc, l, 109, 1011);
+        waitUntil(l, "scene 1 memorisee", () -> ClientState.regie.sceneSaved()[0]);
+        say(l, "ARRÊT D'URGENCE : tous les effets s'arrêtent et se verrouillent");
+        click(mc, l, 1690, 45);
+        waitUntil(l, "arret d'urgence", () -> ClientState.regie.emergency());
+        check(l, "tous les effets sont a OFF", () -> java.util.Arrays.stream(net(mc).effects).allMatch(m -> m == fr.killian.djparties.regie.Mode.OFF));
+        shot(mc, l, "stage_4_arret_urgence");
+        pause(l, 2000);
+        say(l, "Reprendre, puis rappeler la scène 1 : tout repart");
+        click(mc, l, 1690, 45);
+        waitUntil(l, "reprise", () -> !ClientState.regie.emergency());
+        click(mc, l, 223, 1011);
+        waitUntil(l, "scene 1 rappelee", () -> net(mc).effects[0] == fr.killian.djparties.regie.Mode.ON && net(mc).effects[3] == fr.killian.djparties.regie.Mode.ON);
+        pause(l, 1500);
+        shot(mc, l, "stage_5_scene_rappelee");
+        step(l, "fermer la console", () -> mc.player.closeContainer(), () -> mc.screen == null, 1200);
+        check(l, "plus qu'un operateur apres la fermeture", () -> fr.killian.djparties.regie.RegieService.viewers(stageNet) == 0);
+        say(l, "Les machines tournent. Rien n'est posé ni détruit.");
+        view(mc, l, "stage_6_scene_large", 6.5, 3.0, -13.0, 6.5, 1.2, -2.0);
+        pause(l, 2500);
+        shot(mc, l, "stage_6b_scene_large");
+        view(mc, l, "stage_7_machines", 8.5, 1.8, -5.5, 9.0, 0.9, 0.5);
+        pause(l, 2500);
+        shot(mc, l, "stage_7b_machines");
+        view(mc, l, "stage_8_sol_et_boule", 7.0, 5.0, -1.5, 7.0, 0.0, -6.0);
+        pause(l, 2000);
+        shot(mc, l, "stage_8b_sol_et_boule");
+        check(l, "le lance-feu n'a rien pose devant lui", () -> mc.level.getBlockState(scene.offset(9, 0, -1)).isAir() && mc.level.getBlockState(scene.offset(9, 1, 0)).isAir());
     }
 
     // ------------------------------------------------------------------ scenario "turntable" (plan large en 3D)

@@ -55,6 +55,7 @@ public class TurntableScreen extends AbstractContainerScreen<TurntableMenu> {
     private final List<Hit> hits = new ArrayList<>();
     private MixState ui = new MixState();
     private MixSession session;
+    private final boolean[] cue = new boolean[2];
     private boolean adopted;
     private int frames;
     private boolean dirty;
@@ -114,6 +115,7 @@ public class TurntableScreen extends AbstractContainerScreen<TurntableMenu> {
         if (session != null) {
             session.demote();
         }
+        cue[0] = cue[1] = false;
     }
 
     // ------------------------------------------------------------------ cycle d'une image
@@ -497,6 +499,11 @@ public class TurntableScreen extends AbstractContainerScreen<TurntableMenu> {
             Ui.rrect(g, xs, DECK_Y + 10, 235, 540, 10, 0xFF11141B);
             Ui.textCentered(g, "CH " + (i == 0 ? "A" : "B"), xs + 117, DECK_Y + 16, 30, color);
             int c1 = xs + 70, c2 = xs + 170;
+            if (session != null) {
+                session.core().setCue(i, cue[i]);
+            }
+            final int deckIndex = i;
+            button(g, xs + 20, DECK_Y + 52, 195, 38, t("djparties.dj.cue"), 0xFF2B3345, true, cue[i], () -> cue[deckIndex] = !cue[deckIndex]);
             int[] rows = {DECK_Y + 130, DECK_Y + 245, DECK_Y + 360, DECK_Y + 475};
             knob(g, "hi" + i, c1, rows[0], 36, "HI", d.high, -1, 1, 0, v -> {
                 d.high = v;

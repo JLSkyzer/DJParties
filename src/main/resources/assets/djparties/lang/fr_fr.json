@@ -129,8 +129,8 @@
   "djparties.regie.no_player": "Joueur introuvable : %s",
   "djparties.log.linked": "a lié : %s",
   "djparties.log.unlinked": "a délié : %s",
-  "djparties.log.effect": "%s → %s",
-  "djparties.log.group": "groupe %s → %s",
+  "djparties.log.effect": "%s : %s",
+  "djparties.log.group": "groupe %s : %s",
   "djparties.log.stop": "a déclenché l'ARRÊT D'URGENCE",
   "djparties.log.resume": "a levé l'arrêt d'urgence",
   "djparties.log.scene_saved": "a mémorisé la scène %s",
@@ -150,5 +150,6 @@
   "djparties.remote.result.not_a_device": "Ce bloc ne se lie pas à une régie",
   "djparties.remote.result.out_of_range": "Hors de portée (%2$s blocs de la console, ou d'un rack lui-même à portée)",
   "djparties.remote.result.too_many": "Trop d'appareils liés",
-  "djparties.remote.result.wrong_dimension": "Autre dimension que la console"
+  "djparties.remote.result.wrong_dimension": "Autre dimension que la console",
+  "djparties.dj.cue": "CASQUE"
 }
