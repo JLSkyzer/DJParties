@@ -1108,6 +1108,12 @@ public final class DemoClient {
         view(mc, l, "stage_8_sol_et_boule", 7.0, 5.0, -1.5, 7.0, 0.0, -6.0);
         pause(l, 2000);
         shot(mc, l, "stage_8b_sol_et_boule");
+        view(mc, l, "stage_9_projecteurs", 7.0, 3.4, 9.5, 7.0, 1.8, -3.0);
+        pause(l, 1500);
+        shot(mc, l, "stage_9_projecteurs");
+        view(mc, l, "stage_9b_boule", 7.0, 3.6, -9.5, 7.0, 4.2, -4.0);
+        pause(l, 1200);
+        shot(mc, l, "stage_9b_boule");
         check(l, "le lance-feu n'a rien pose devant lui", () -> mc.level.getBlockState(scene.offset(9, 0, -1)).isAir() && mc.level.getBlockState(scene.offset(9, 1, 0)).isAir());
     }
 

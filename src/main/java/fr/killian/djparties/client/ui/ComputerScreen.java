@@ -215,6 +215,9 @@ public class ComputerScreen extends AbstractContainerScreen<ComputerMenu> {
         float dt = lastFrameNs == 0 ? 0 : Math.min(0.1f, (now - lastFrameNs) / 1e9f);
         lastFrameNs = now;
         float target = st.done() ? 100 : st.percent();
+        if (st.done()) {
+            shownPercent = 100;   // « Son ajouté ! » s'affiche toujours avec 100 %, sans attendre la fin de l'animation
+        }
         if (target < shownPercent - 5) {
             shownPercent = target; // un nouveau telechargement recommence a zero
         }

@@ -99,3 +99,7 @@ Modèles et textures : `tools/gen_turntable.py`, `tools/gen_computer.py` (Python
 * Le tempo détecté est une estimation (autocorrélation) ; sur de la musique non électronique il peut se tromper d'un octave.
 * Le scratch est une approximation (vitesse suivie à la main, lissée) ; le son d'un scratch rapide dépend du débit de messages.
 * Le mixage côté auditeurs n'a été essayé qu'avec un seul client (le client de démonstration) ; l'essai à deux joueurs reste à faire.
+
+## Wiki
+
+Le wiki (`wiki/index.html`, a ouvrir dans un navigateur, sans serveur) explique le mod page par page. Il est genere par `python tools/gen_wiki.py` a partir de vraies captures du jeu (`build/wiki-shots/<scenario>/`, produites par les scenarios `DemoClient`), des recettes du mod et des textes de `fr_fr.json`. Style repris du wiki Lost Island (maquette dans la BDC).
