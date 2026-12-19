@@ -1,0 +1,36 @@
+{
+ "variants": {
+  "facing=north,part=main": {
+   "model": "djparties:block/regie_console_main",
+   "y": 0
+  },
+  "facing=north,part=ext": {
+   "model": "djparties:block/regie_console_ext",
+   "y": 0
+  },
+  "facing=east,part=main": {
+   "model": "djparties:block/regie_console_main",
+   "y": 90
+  },
+  "facing=east,part=ext": {
+   "model": "djparties:block/regie_console_ext",
+   "y": 90
+  },
+  "facing=south,part=main": {
+   "model": "djparties:block/regie_console_main",
+   "y": 180
+  },
+  "facing=south,part=ext": {
+   "model": "djparties:block/regie_console_ext",
+   "y": 180
+  },
+  "facing=west,part=main": {
+   "model": "djparties:block/regie_console_main",
+   "y": 270
+  },
+  "facing=west,part=ext": {
+   "model": "djparties:block/regie_console_ext",
+   "y": 270
+  }
+ }
+}

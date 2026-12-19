@@ -20,6 +20,13 @@ public final class ModCreativeTabs {
                         output.accept(ModItems.USB_STICK.get());
                         output.accept(ModItems.COMPUTER.get());
                         output.accept(ModItems.TURNTABLE.get());
+                        output.accept(ModItems.REGIE_CONSOLE.get());
+                        output.accept(ModItems.REGIE_RACK.get());
+                        output.accept(ModItems.SMOKE_MACHINE.get());
+                        output.accept(ModItems.SPARK_MACHINE.get());
+                        output.accept(ModItems.WATER_CANNON.get());
+                        output.accept(ModItems.FLAME_THROWER.get());
+                        output.accept(ModItems.CONFETTI_CANNON.get());
                     })
                     .build());
 

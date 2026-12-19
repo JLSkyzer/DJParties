@@ -11,6 +11,16 @@ Usage privé (serveur d'amis) : le téléchargement depuis YouTube et consorts n
 | **Ordinateur** | Clic droit avec la clé pour l'insérer, clic droit pour ouvrir. Ajout par lien (yt-dlp + ffmpeg, **sans clé API**), renommer, supprimer, réordonner, forme d'onde, **4 repères par son** sauvegardés pour le joueur dans `<monde>/djparties/cues/<uuid>/`. |
 | **Platine** | Deux demi-blocs. Même principe d'insertion. Interface 1920 x 1080 : deux plateaux (scratch à la souris), tempo ±16 %, 4 repères, boucles 1/2/4/8 temps, SYNC, table de mixage (graves/médiums/aigus, filtre, écho, réverbération, flanger, faders, crossfader), AUTO-MIX, bibliothèque de la clé (glisser-déposer), portée du son réglable (4 à 64 blocs). |
 
+## Configuration
+
+`config/djparties-common.toml` (créé au premier démarrage) : `maxTracksPerUsb` (30 par défaut, 1 à 1000) et `maxTrackMinutes` (5 par défaut, 1 à 10 :
+chaque minute pèse ~10 Mo de mémoire chez chaque auditeur). Les valeurs du serveur sont envoyées aux clients (compteur « x / N » de l'ordinateur).
+
+## Régie (modèles, sans logique pour l'instant)
+
+Console de régie (2 blocs : écran + clavier à gauche, contrôleur incliné à droite), rack de liaison sans fil, machine à fumée, machine à spark, lance-eau,
+lance-feu, lance-confettis. Générés par `tools/gen_regie.py` ; scénario de captures : `runClient -Pdemo=regie`.
+
 ## Architecture audio
 
 Le réseau n'envoie que des **réglages** (≈ 25 messages/s au plus) et, une fois, le fichier de chaque piste (morceaux de 30 Ko).

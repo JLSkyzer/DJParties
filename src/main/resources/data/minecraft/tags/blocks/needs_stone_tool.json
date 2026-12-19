@@ -2,6 +2,13 @@
   "replace": false,
   "values": [
     "djparties:turntable",
-    "djparties:computer"
+    "djparties:computer",
+    "djparties:regie_console",
+    "djparties:regie_rack",
+    "djparties:smoke_machine",
+    "djparties:spark_machine",
+    "djparties:water_cannon",
+    "djparties:flame_thrower",
+    "djparties:confetti_cannon"
   ]
 }

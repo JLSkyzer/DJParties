@@ -63,5 +63,12 @@
   "djparties.dj.library": "Stick library",
   "djparties.dj.library_hint": "Click \"Deck A/B\" or drag a sound onto a deck. Cue points are set on the computer.",
   "djparties.dj.library_empty": "No sounds on the stick: add some from the computer.",
-  "djparties.dj.load": "Deck %s"
+  "djparties.dj.load": "Deck %s",
+  "block.djparties.regie_console": "Stage Console",
+  "block.djparties.regie_rack": "Wireless Link Rack",
+  "block.djparties.smoke_machine": "Smoke Machine",
+  "block.djparties.spark_machine": "Spark Machine",
+  "block.djparties.water_cannon": "Water Cannon",
+  "block.djparties.flame_thrower": "Flame Thrower",
+  "block.djparties.confetti_cannon": "Confetti Cannon"
 }

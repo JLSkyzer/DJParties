@@ -18,5 +18,20 @@ public final class ModItems {
     public static final RegistryObject<Item> COMPUTER =
             ITEMS.register("computer", () -> new BlockItem(ModBlocks.COMPUTER.get(), new Item.Properties()));
 
+    public static final RegistryObject<Item> REGIE_CONSOLE =
+            ITEMS.register("regie_console", () -> new BlockItem(ModBlocks.REGIE_CONSOLE.get(), new Item.Properties()));
+    public static final RegistryObject<Item> REGIE_RACK =
+            ITEMS.register("regie_rack", () -> new BlockItem(ModBlocks.REGIE_RACK.get(), new Item.Properties()));
+    public static final RegistryObject<Item> SMOKE_MACHINE =
+            ITEMS.register("smoke_machine", () -> new BlockItem(ModBlocks.SMOKE_MACHINE.get(), new Item.Properties()));
+    public static final RegistryObject<Item> SPARK_MACHINE =
+            ITEMS.register("spark_machine", () -> new BlockItem(ModBlocks.SPARK_MACHINE.get(), new Item.Properties()));
+    public static final RegistryObject<Item> WATER_CANNON =
+            ITEMS.register("water_cannon", () -> new BlockItem(ModBlocks.WATER_CANNON.get(), new Item.Properties()));
+    public static final RegistryObject<Item> FLAME_THROWER =
+            ITEMS.register("flame_thrower", () -> new BlockItem(ModBlocks.FLAME_THROWER.get(), new Item.Properties()));
+    public static final RegistryObject<Item> CONFETTI_CANNON =
+            ITEMS.register("confetti_cannon", () -> new BlockItem(ModBlocks.CONFETTI_CANNON.get(), new Item.Properties()));
+
     private ModItems() {}
 }

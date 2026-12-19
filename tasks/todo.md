@@ -12,6 +12,11 @@ Build/tests : toujours par le lanceur (`-Build`, `-Machine minipc`), voir skill 
 - [x] 7. GUI de la platine 1920x1080
 - [x] 8. SYNC (tempo), AUTO-MIX, tests autonomes (client piloté), 3 films
 
+## Lot du 19/12
+- [x] Config serveur (sons par clé, durée max) ; barre de progression réelle ; relais de téléchargement (Docker, Caddy)
+- [x] Régie : 7 modèles 3D + blocs sans logique (en attente de validation de Killian)
+- [ ] Simply Light (MIT) à intégrer après validation ; liaison sans fil ; GUI régie temps réel multi-joueurs ; effets (particules/sons)
+
 ## Reste à faire / à valider par Killian
 - [ ] Valider les films (`C:\Users\killi\Videos\DJParties`) : ergonomie, look, son
 - [ ] Essai à deux joueurs réels (dédié + 2 clients) : seul le cas « un client » est automatisé

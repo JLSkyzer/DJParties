@@ -1,0 +1,20 @@
+{
+ "variants": {
+  "facing=north": {
+   "model": "djparties:block/regie_rack",
+   "y": 0
+  },
+  "facing=east": {
+   "model": "djparties:block/regie_rack",
+   "y": 90
+  },
+  "facing=south": {
+   "model": "djparties:block/regie_rack",
+   "y": 180
+  },
+  "facing=west": {
+   "model": "djparties:block/regie_rack",
+   "y": 270
+  }
+ }
+}

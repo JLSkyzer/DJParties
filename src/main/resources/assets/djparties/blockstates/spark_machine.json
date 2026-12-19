@@ -1,0 +1,9 @@
+{
+ "multipart": [
+  {
+   "apply": {
+    "model": "djparties:block/spark_machine"
+   }
+  }
+ ]
+}

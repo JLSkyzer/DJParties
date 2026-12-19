@@ -214,4 +214,67 @@ public final class RegistrationTests {
         }
         helper.succeed();
     }
+
+    // ------------------------------------------------------------------ regie (modeles : blocs sans logique pour l'instant)
+
+    /** Un vrai clic droit avec l'objet : les deux moities de la console, la seconde a droite de l'operateur ; casser l'une retire l'autre. */
+    @GameTest(template = TEMPLATE)
+    public static void regieConsoleIsTwoBlocksAndBreaksTogether(GameTestHelper helper) {
+        Player player = helper.makeMockPlayer();
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(ModItems.REGIE_CONSOLE.get()));
+        BlockPos floor = new BlockPos(3, 1, 3);
+        BlockPos abs = helper.absolutePos(floor);
+        player.moveTo(Vec3.atBottomCenterOf(abs.relative(Direction.NORTH, 2)));
+        player.setYRot(0);   // regarde vers le sud : la console est tournee vers lui, face au nord
+        BlockHitResult hit = new BlockHitResult(Vec3.atCenterOf(abs), Direction.UP, abs, false);
+        InteractionResult r = player.getItemInHand(InteractionHand.MAIN_HAND).useOn(new UseOnContext(player, InteractionHand.MAIN_HAND, hit));
+        BlockPos main = floor.above();
+        BlockPos ext = main.west();
+        BlockState m = helper.getBlockState(main), e = helper.getBlockState(ext);
+        if (!r.consumesAction() || !m.is(ModBlocks.REGIE_CONSOLE.get()) || !e.is(ModBlocks.REGIE_CONSOLE.get())) {
+            helper.fail("deux moities attendues : " + r + " / " + m + " / " + e);
+            return;
+        }
+        if (m.getValue(fr.killian.djparties.block.RegieConsoleBlock.PART) != fr.killian.djparties.block.RegieConsoleBlock.Part.MAIN
+                || e.getValue(fr.killian.djparties.block.RegieConsoleBlock.PART) != fr.killian.djparties.block.RegieConsoleBlock.Part.EXT
+                || m.getValue(HorizontalDirectionalBlock.FACING) != Direction.NORTH) {
+            helper.fail("moities ou orientation fausses : " + m + " / " + e);
+            return;
+        }
+        helper.getLevel().setBlock(helper.absolutePos(ext), Blocks.AIR.defaultBlockState(), 3);
+        helper.runAfterDelay(2, () -> {
+            helper.assertBlockPresent(Blocks.AIR, main);
+            helper.succeed();
+        });
+    }
+
+    /** Chaque bloc de la regie a un objet, une table de butin et une orientation qui suit le joueur. */
+    @GameTest(template = TEMPLATE)
+    public static void regieMachinesFaceThePlayer(GameTestHelper helper) {
+        var blocks = java.util.List.of(ModBlocks.REGIE_RACK, ModBlocks.SMOKE_MACHINE, ModBlocks.SPARK_MACHINE, ModBlocks.WATER_CANNON,
+                ModBlocks.FLAME_THROWER, ModBlocks.CONFETTI_CANNON);
+        var items = java.util.List.of(ModItems.REGIE_RACK, ModItems.SMOKE_MACHINE, ModItems.SPARK_MACHINE, ModItems.WATER_CANNON,
+                ModItems.FLAME_THROWER, ModItems.CONFETTI_CANNON);
+        for (int i = 0; i < blocks.size(); i++) {
+            Player player = helper.makeMockPlayer();
+            player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(items.get(i).get()));
+            BlockPos floor = new BlockPos(1 + i, 1, 3);
+            BlockPos abs = helper.absolutePos(floor);
+            player.moveTo(Vec3.atBottomCenterOf(abs.relative(Direction.NORTH, 2)));
+            player.setYRot(0);
+            BlockHitResult hit = new BlockHitResult(Vec3.atCenterOf(abs), Direction.UP, abs, false);
+            player.getItemInHand(InteractionHand.MAIN_HAND).useOn(new UseOnContext(player, InteractionHand.MAIN_HAND, hit));
+            BlockState st = helper.getBlockState(floor.above());
+            if (!st.is(blocks.get(i).get()) || st.getValue(HorizontalDirectionalBlock.FACING) != Direction.NORTH) {
+                helper.fail("pose ou orientation fausse pour " + blocks.get(i).getId() + " : " + st);
+                return;
+            }
+            if (helper.getLevel().getServer().getLootData().getLootTable(new net.minecraft.resources.ResourceLocation(DJParties.MOD_ID, "blocks/" + blocks.get(i).getId().getPath()))
+                    == net.minecraft.world.level.storage.loot.LootTable.EMPTY) {
+                helper.fail("pas de table de butin pour " + blocks.get(i).getId());
+                return;
+            }
+        }
+        helper.succeed();
+    }
 }

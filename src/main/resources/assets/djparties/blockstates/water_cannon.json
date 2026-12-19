@@ -1,0 +1,20 @@
+{
+ "variants": {
+  "facing=north": {
+   "model": "djparties:block/water_cannon",
+   "y": 0
+  },
+  "facing=east": {
+   "model": "djparties:block/water_cannon",
+   "y": 90
+  },
+  "facing=south": {
+   "model": "djparties:block/water_cannon",
+   "y": 180
+  },
+  "facing=west": {
+   "model": "djparties:block/water_cannon",
+   "y": 270
+  }
+ }
+}

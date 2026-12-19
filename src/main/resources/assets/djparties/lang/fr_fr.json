@@ -63,5 +63,12 @@
   "djparties.dj.library": "Bibliothèque de la clé",
   "djparties.dj.library_hint": "Clique « Piste A/B » ou glisse un son sur une platine. Les repères se posent sur l'ordinateur.",
   "djparties.dj.library_empty": "Aucun son sur la clé : ajoute-en depuis l'ordinateur.",
-  "djparties.dj.load": "Piste %s"
+  "djparties.dj.load": "Piste %s",
+  "block.djparties.regie_console": "Console de régie",
+  "block.djparties.regie_rack": "Rack de liaison sans fil",
+  "block.djparties.smoke_machine": "Machine à fumée",
+  "block.djparties.spark_machine": "Machine à spark",
+  "block.djparties.water_cannon": "Lance-eau",
+  "block.djparties.flame_thrower": "Lance-feu",
+  "block.djparties.confetti_cannon": "Lance-confettis"
 }

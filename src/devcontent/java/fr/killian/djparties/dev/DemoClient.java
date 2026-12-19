@@ -265,6 +265,7 @@ public final class DemoClient {
             case "dj" -> dj(mc, list);
             case "turntable" -> turntable(mc, list);
             case "world" -> world(mc, list);
+            case "regie" -> regie(mc, list);
             default -> throw new IllegalArgumentException("scenario inconnu : " + SCENARIO);
         }
         return list;
@@ -818,6 +819,63 @@ public final class DemoClient {
             return;
         }
         placePlayer(mc, walkFrom + (walkTo - walkFrom) * t);
+    }
+
+    // ------------------------------------------------------------------ scenario "regie" : modeles 3D de la regie
+
+    private static BlockPos scene;
+
+    private static void regie(Minecraft mc, List<Step> l) {
+        step(l, "poser la regie (serveur)", () -> {
+            var server = mc.getSingleplayerServer();
+            server.execute(() -> {
+                ServerPlayer player = server.getPlayerList().getPlayers().get(0);
+                BlockPos b = player.blockPosition().relative(Direction.SOUTH, 5);
+                var level = player.serverLevel();
+                var north = Direction.NORTH;
+                var console = ModBlocks.REGIE_CONSOLE.get().defaultBlockState().setValue(HorizontalDirectionalBlock.FACING, north);
+                level.setBlock(b, console.setValue(fr.killian.djparties.block.RegieConsoleBlock.PART, fr.killian.djparties.block.RegieConsoleBlock.Part.MAIN), Block.UPDATE_ALL);
+                level.setBlock(b.west(), console.setValue(fr.killian.djparties.block.RegieConsoleBlock.PART, fr.killian.djparties.block.RegieConsoleBlock.Part.EXT), Block.UPDATE_ALL);
+                var blocks = List.of(ModBlocks.REGIE_RACK, ModBlocks.SMOKE_MACHINE, ModBlocks.SPARK_MACHINE, ModBlocks.WATER_CANNON,
+                        ModBlocks.FLAME_THROWER, ModBlocks.CONFETTI_CANNON);
+                int[] dx = {3, 6, 9, 12, 15, 18};
+                for (int i = 0; i < blocks.size(); i++) {
+                    level.setBlock(b.east(dx[i]), blocks.get(i).get().defaultBlockState().setValue(HorizontalDirectionalBlock.FACING, north), Block.UPDATE_ALL);
+                }
+                scene = b;
+            });
+            mc.options.hideGui = true;
+        }, () -> scene != null && mc.level.getBlockState(scene.east(18)).is(ModBlocks.CONFETTI_CANNON.get()), 1000);
+        // eye = position des yeux, t = point regarde, en blocs depuis le bloc principal de la console
+        view(mc, l, "regie_1_vue_generale", 9.0, 2.4, -8.5, 9.0, 0.7, 0.5);
+        view(mc, l, "regie_2_console_face", 0.0, 2.2, -2.3, 0.0, 0.8, 0.5);
+        view(mc, l, "regie_3_console_gauche", 2.6, 2.0, -2.2, 0.0, 0.7, 0.5);
+        view(mc, l, "regie_4_console_droite", -2.6, 2.0, -2.2, 0.0, 0.7, 0.5);
+        view(mc, l, "regie_5_console_dessus", 0.0, 3.0, -0.2, 0.0, 0.5, 0.5);
+        view(mc, l, "regie_6_console_arriere", 1.6, 2.0, 3.0, 0.0, 0.7, 0.5);
+        view(mc, l, "regie_7_rack", 3.5 + 0.9, 1.7, -1.9, 3.5, 0.9, 0.5);
+        String[] names = {"fumee", "spark", "eau", "feu", "confettis"};
+        int[] mx = {6, 9, 12, 15, 18};
+        for (int i = 0; i < names.length; i++) {
+            view(mc, l, "regie_8_" + names[i] + "_face", mx[i] + 0.5 + 1.0, 1.3, -1.45, mx[i] + 0.5, 0.45, 0.5);
+            view(mc, l, "regie_9_" + names[i] + "_dos", mx[i] + 0.5 - 1.0, 1.5, 2.45, mx[i] + 0.5, 0.45, 0.5);
+        }
+    }
+
+    private static void view(Minecraft mc, List<Step> l, String name, double ex, double ey, double ez, double tx, double ty, double tz) {
+        step(l, "camera : " + name, () -> {
+            var server = mc.getSingleplayerServer();
+            server.execute(() -> {
+                ServerPlayer player = server.getPlayerList().getPlayers().get(0);
+                double px = scene.getX() + ex, py = scene.getY() + ey - 1.62, pz = scene.getZ() + ez;
+                double dx = scene.getX() + tx - px, dy = scene.getY() + ty - (py + 1.62), dz = scene.getZ() + tz - pz;
+                float yaw = (float) Math.toDegrees(Math.atan2(-dx, dz));
+                float pitch = (float) Math.toDegrees(-Math.atan2(dy, Math.hypot(dx, dz)));
+                player.getAbilities().flying = true;
+                player.connection.teleport(px, py, pz, yaw, pitch);
+            });
+        }, () -> Math.abs(mc.player.getX() - (scene.getX() + ex)) < 0.05 && Math.abs(mc.player.getZ() - (scene.getZ() + ez)) < 0.05, 1600);
+        shot(mc, l, name);
     }
 
     // ------------------------------------------------------------------ scenario "turntable" (plan large en 3D)
