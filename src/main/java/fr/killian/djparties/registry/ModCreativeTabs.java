@@ -22,6 +22,10 @@ public final class ModCreativeTabs {
                         output.accept(ModItems.TURNTABLE.get());
                         output.accept(ModItems.REGIE_CONSOLE.get());
                         output.accept(ModItems.REGIE_RACK.get());
+                        output.accept(ModItems.LINE_ARRAY.get());
+                        output.accept(ModItems.MONITOR.get());
+                        output.accept(ModItems.SUBWOOFER.get());
+                        output.accept(ModItems.SPEAKER.get());
                         output.accept(ModItems.SMOKE_MACHINE.get());
                         output.accept(ModItems.SPARK_MACHINE.get());
                         output.accept(ModItems.WATER_CANNON.get());
@@ -29,6 +33,7 @@ public final class ModCreativeTabs {
                         output.accept(ModItems.CONFETTI_CANNON.get());
                         output.accept(ModItems.STROBE.get());
                         output.accept(ModItems.SPOT.get());
+                        output.accept(ModItems.LASER.get());output.accept(ModItems.LED_PANEL.get());
                         output.accept(ModItems.MIRROR_BALL.get());
                         output.accept(ModItems.DANCE_FLOOR.get());
                         output.accept(ModItems.LINK_REMOTE.get());

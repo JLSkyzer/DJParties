@@ -12,6 +12,16 @@ public final class DeckState {
     public String trackId = "";
     public long durationMs;
     public double bpm;
+    public long beatOffsetMs;
+    public boolean quantize = true;
+    public boolean keyLock;
+    public int brakeMs=70;
+    public int sampleSerial, samplePad;
+    public float sampleLevel=0.7f;
+    public int fxMode;
+    public float fxAmount;
+    public float fxBeats=0.25f, echoBeats=0.75f, echoFeedback=0.45f;
+    public float trim = 1f;
     public boolean playing;
     /** Position de lecture en millisecondes de la piste. */
     public long positionMs;
@@ -42,6 +52,15 @@ public final class DeckState {
         trackId = o.trackId;
         durationMs = o.durationMs;
         bpm = o.bpm;
+        beatOffsetMs = o.beatOffsetMs;
+        quantize = o.quantize;
+        keyLock = o.keyLock;
+        brakeMs=o.brakeMs;
+        sampleSerial=o.sampleSerial;samplePad=o.samplePad;sampleLevel=o.sampleLevel;
+        fxMode = o.fxMode;
+        fxAmount = o.fxAmount;
+        fxBeats=o.fxBeats;echoBeats=o.echoBeats;echoFeedback=o.echoFeedback;
+        trim = o.trim;
         playing = o.playing;
         positionMs = o.positionMs;
         seekSerial = o.seekSerial;
@@ -76,6 +95,13 @@ public final class DeckState {
         positionMs = Math.max(0, Math.min(positionMs, durationMs));
         tempo = clampF(tempo, TEMPO_MIN, TEMPO_MAX, 1f);
         gain = clampF(gain, 0f, 1f, 0.8f);
+        trim = clampF(trim, 0f, 2f, 1f);
+        fxMode = Math.max(0, Math.min(4, fxMode));
+        brakeMs=Math.max(20,Math.min(800,brakeMs));
+        samplePad=Math.max(0,Math.min(7,samplePad));sampleLevel=clampF(sampleLevel,0,1,0.7f);
+        fxAmount = clampF(fxAmount, 0f, 1f, 0f);
+        fxBeats=clampF(fxBeats,0.125f,2,0.25f);echoBeats=clampF(echoBeats,0.125f,2,0.75f);echoFeedback=clampF(echoFeedback,0,0.85f,0.45f);
+        beatOffsetMs = Math.max(0, Math.min(durationMs, beatOffsetMs));
         low = clampF(low, -1f, 1f, 0f);
         mid = clampF(mid, -1f, 1f, 0f);
         high = clampF(high, -1f, 1f, 0f);

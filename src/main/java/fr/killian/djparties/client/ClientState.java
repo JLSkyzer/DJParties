@@ -8,7 +8,11 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /** Ce que le client sait de la bibliotheque ouverte. Ecrit par les paquets (fil principal), lu par les ecrans. */
 public final class ClientState {
-    public record Library(UUID usbId, List<TrackInfo> tracks, Map<String, long[]> cues, int maxTracks, int maxMinutes) {}
+    public record Library(UUID usbId, List<TrackInfo> tracks, Map<String, long[]> cues, int maxTracks, int maxMinutes, Map<String, List<String>> playlists) {
+        public Library(UUID usbId, List<TrackInfo> tracks, Map<String,long[]> cues, int maxTracks, int maxMinutes) {
+            this(usbId, tracks, cues, maxTracks, maxMinutes, Map.of());
+        }
+    }
 
     /** {@code percent} : avancement global 0 a 100 envoye par le serveur. */
     public record Status(String key, boolean error, boolean done, long atMillis, int percent) {}
@@ -16,6 +20,7 @@ public final class ClientState {
     public static volatile Library library;
     public static volatile Status status;
     public static final Map<String, byte[]> WAVES = new ConcurrentHashMap<>();
+    public static final Map<String, byte[]> BANDS = new ConcurrentHashMap<>();
 
     public static void reset() {
         library = null;

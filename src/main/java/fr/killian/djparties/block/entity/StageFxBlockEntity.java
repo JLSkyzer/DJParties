@@ -28,14 +28,15 @@ public class StageFxBlockEntity extends BlockEntity {
     }
 
     public static void clientTick(Level level, BlockPos pos, BlockState state) {
-        if (!state.getValue(StageLights.ON)) {
+        if (fr.killian.djparties.DJClientConfig.reducedEffects || !state.getValue(StageLights.ON)) {
             return;
         }
         long t = level.getGameTime();
         RandomSource rnd = level.random;
-        if (state.getBlock() instanceof StageLightBlock) {
+        if (state.getBlock() instanceof StageLightBlock light) {
             if (t % 2 == 0) {
-                beam(level, pos, state, t);
+                if(light.kind()==StageLightBlock.Kind.LED_PANEL)visualizer(level,pos,state,t);
+                else beam(level, pos, state, t);
             }
         } else if (state.getBlock() instanceof MirrorBallBlock && t % 2 == 0) {
             sparkles(level, pos, rnd, t);
@@ -52,21 +53,45 @@ public class StageFxBlockEntity extends BlockEntity {
     private static void beam(Level level, BlockPos pos, BlockState state, long t) {
         double phase = (pos.getX() * 31 + pos.getZ() * 17) % 100 / 15.0;
         double face = Math.toRadians(state.getValue(HorizontalDirectionalBlock.FACING).toYRot());
-        double az = face + Math.sin(t * 0.06 + phase) * 1.1;
-        double tilt = 0.45 + 0.3 * Math.sin(t * 0.045 + phase * 1.7);          // ecart a la verticale, en radians
+        double speed=state.getValue(StageLightBlock.SPEED)*0.065;
+        double az = face + Math.sin(t * speed + phase) * 1.1;
+        double tilt = 0.45 + 0.3 * Math.sin(t * speed * 0.75 + phase * 1.7);          // ecart a la verticale, en radians
         Vec3 dir = new Vec3(Math.sin(tilt) * Math.cos(az), -Math.cos(tilt), Math.sin(tilt) * Math.sin(az));
         Vec3 from = new Vec3(pos.getX() + 0.5, pos.getY() + 0.7, pos.getZ() + 0.5);
-        Vec3 to = from.add(dir.scale(16));
+        boolean laser=((StageLightBlock)state.getBlock()).kind()==StageLightBlock.Kind.LASER;
+        if(laser)dir=new Vec3(Math.cos(az),-0.09,Math.sin(az)).normalize();
+        double reach=laser?28:16;
+        Vec3 to = from.add(dir.scale(reach));
         HitResult hit = level.clip(new ClipContext(from, to, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, null));
-        double length = hit.getType() == HitResult.Type.MISS ? 16 : hit.getLocation().distanceTo(from);
-        DustParticleOptions dust = new DustParticleOptions(hue((t * 0.004 + phase) % 1.0), 1.0F);
-        for (double d = 0.8; d < length; d += 0.9) {
+        double length = hit.getType() == HitResult.Type.MISS ? reach : hit.getLocation().distanceTo(from);
+        int intensity=state.getValue(StageLightBlock.INTENSITY);
+        if(intensity==0)return;
+        int col=state.getValue(StageLightBlock.COLOR);
+        Vector3f color = col==0 ? hue((t*0.004+phase)%1.0) : col==8 ? new Vector3f(1,1,1) : hue((col-1)/7.0);
+        DustParticleOptions dust = new DustParticleOptions(color, 0.4f+0.25f*intensity);
+        for (double d = 0.8; d < length; d += (laser?1.2:2.0)/intensity) {
             Vec3 p = from.add(dir.scale(d));
             level.addParticle(dust, p.x, p.y, p.z, 0, 0, 0);
         }
         if (hit.getType() != HitResult.Type.MISS) {
             Vec3 e = hit.getLocation();
-            level.addParticle(new DustParticleOptions(hue((t * 0.004 + phase) % 1.0), 2.0F), e.x, e.y + 0.05, e.z, 0, 0, 0);
+            level.addParticle(new DustParticleOptions(color, 0.8f+0.4f*intensity), e.x, e.y + 0.05, e.z, 0, 0, 0);
+        }
+    }
+
+    private static void visualizer(Level level,BlockPos pos,BlockState state,long tick){
+        float peak=fr.killian.djparties.client.audio.ClientTurntables.nearbyPeak(pos);
+        int height=Math.max(0,Math.min(7,(int)(peak*9)));
+        var face=state.getValue(HorizontalDirectionalBlock.FACING);
+        double fx=face.getStepX(),fz=face.getStepZ();
+        for(int x=0;x<8;x++){
+            int h=Math.max(0,Math.min(7,height+(int)Math.round(Math.sin(x*1.9+tick*0.35))));
+            for(int y=0;y<h;y++){
+                double dx=(x-3.5)/10.0;
+                Vector3f color=hue((x/8.0+tick*0.003)%1.0);
+                level.addParticle(new DustParticleOptions(color,0.65f),pos.getX()+0.5+fx*0.52+fz*dx,
+                    pos.getY()+0.12+y/9.0,pos.getZ()+0.5+fz*0.52-fx*dx,0,0,0);
+            }
         }
     }
 

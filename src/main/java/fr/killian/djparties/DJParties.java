@@ -21,6 +21,7 @@ public final class DJParties {
     public DJParties() {
         IEventBus bus = FMLJavaModLoadingContext.get().getModEventBus();
         ModBlocks.BLOCKS.register(bus);
+        fr.killian.djparties.registry.ModSounds.SOUNDS.register(bus);
         ModItems.ITEMS.register(bus);
         ModBlockEntities.TYPES.register(bus);
         ModMenus.TYPES.register(bus);
@@ -28,10 +29,11 @@ public final class DJParties {
         fr.killian.djparties.light.SLBlocks.init(bus);
         fr.killian.djparties.light.RecipeUnlocker.register(MOD_ID, net.minecraftforge.common.MinecraftForge.EVENT_BUS, 2);
         ModLoadingContext.get().registerConfig(ModConfig.Type.COMMON, DJConfig.SPEC);
+        ModLoadingContext.get().registerConfig(ModConfig.Type.CLIENT,DJClientConfig.SPEC);
         bus.addListener((ModConfigEvent e) -> {
             if (e.getConfig().getSpec() == DJConfig.SPEC) {
                 DJConfig.apply();
-            }
+            }else if(e.getConfig().getSpec()==DJClientConfig.SPEC){DJClientConfig.apply();}
         });
         bus.addListener((FMLCommonSetupEvent e) -> e.enqueueWork(ModNetwork::register));
     }

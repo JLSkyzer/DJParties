@@ -437,7 +437,7 @@ public final class DemoClient {
         click(mc, l, 80 + 1760 * 40 / 100, 900);
         shot(mc, l, "computer_2_wave");
         say(l, "Le poser sur le repère 2 (sauvegardé côté serveur, pour ce joueur)");
-        click(mc, l, 80 + 450 + 208 + 60, 862 + 100 + 34 + 20);
+        click(mc, l, 80 + 220 + 110 + 30, 862 + 100 + 34 + 20);
         waitUntil(l, "repere 2 enregistre", () -> {
             var lib = ClientState.library;
             return lib != null && lib.cues().values().stream().anyMatch(c -> c[1] >= 0);
@@ -661,7 +661,7 @@ public final class DemoClient {
             var t = serverTurntable(mc);
             return t != null && mc.player.getUUID().equals(t.dj());
         });
-        say(l, "La platine : deux pistes, une table de mixage, la bibliothèque de la clé en bas");
+        say(l, Boolean.getBoolean("djparties.club")?"DJParties Pro - set privé : Sweet On Me (CC0) et Colors (CC BY-NC 4.0), kontraamusic":"La platine : deux pistes, une table de mixage, la bibliothèque de la clé en bas");
         shot(mc, l, "dj_1_vide");
         pause(l, 3000);
 
@@ -671,8 +671,10 @@ public final class DemoClient {
         click(mc, l, 665, 987);
         waitUntil(l, "les deux sons sont charges dans le mixeur", () -> sess() != null && sess().core().voice(0).hasAudio() && sess().core().voice(1).hasAudio()
                 && ClientState.WAVES.size() >= 2);
-        check(l, "piste A = Neon Pulse, piste B = Midnight Groove (tempos detectes ~124 et ~128)",
-                () -> Math.abs(mix().a.bpm - 124) < 2.5 && Math.abs(mix().b.bpm - 128) < 2.5);
+        check(l, "Deux pistes correctement analysees et tempos compatibles avec SYNC",
+                () -> Boolean.getBoolean("djparties.club")?
+                mix().a.bpm>0&&mix().b.bpm>0&&Math.abs(mix().a.bpm/mix().b.bpm-1)<0.16:
+                Math.abs(mix().a.bpm-124)<2.5&&Math.abs(mix().b.bpm-128)<2.5);
         shot(mc, l, "dj_2_charge");
         pause(l, 2000);
 
@@ -682,9 +684,15 @@ public final class DemoClient {
         realWait(l, 4000);
         check(l, "la piste A avance (position + tempo)", () -> mix().a.playing && vpos(0) > posA + 2500);
         check(l, "le mixeur produit du son (images rendues)", () -> sess().framesRendered() > 20_000);
-        say(l, "SYNC : la piste B se cale sur le tempo de A");
+        step(l,"diagnostic audio local",()->LOGGER.info("[demo] OpenAL DJ audible={} problem={}",sess().audible(),sess().problem()),()->true,0);
+        say(l, "Double waveform : les deux battements se superposent");
+        click(mc,l,1150,40);
+        say(l, "SYNC Pro : tempo et position du temps sur la grille");
         click(mc, l, 1315, 505);
         check(l, "tempo de B = tempo de A (±0,2 %)", () -> Math.abs(mix().b.bpm * mix().b.tempo - mix().a.bpm * mix().a.tempo) < 0.35);
+        say(l, "KEY LOCK sur B : conserve la tonalité malgré le tempo");
+        click(mc,l,1810,697);
+        check(l,"Key Lock activé",()->mix().b.keyLock);
         say(l, "Lecture de B (le crossfader garde A seul)");
         click(mc, l, 1315, 395);
         realWait(l, 3500);
@@ -694,31 +702,31 @@ public final class DemoClient {
         drag(mc, l, 790, 735, 960, 735, 70);
         check(l, "crossfader au centre", () -> Math.abs(mix().crossfader) < 0.12);
         say(l, "Échange des basses : on coupe les graves de A");
-        drag(mc, l, 780, 460, 780, 600, 120);
+        drag(mc, l, 780, 404, 780, 544, 120);
         check(l, "graves de A coupés", () -> mix().a.low < -0.4);
         say(l, "Filtre passe-bas sur A pendant que B prend la place");
-        drag(mc, l, 780, 575, 780, 660, 100);
+        drag(mc, l, 780, 490, 780, 575, 100);
         drag(mc, l, 960, 735, 1130, 735, 70);
         check(l, "crossfader a droite (B seule)", () -> mix().crossfader > 0.9);
         check(l, "filtre de A ferme", () -> mix().a.filter < -0.2);
         shot(mc, l, "dj_4_transition");
 
         say(l, "Écho sur B");
-        drag(mc, l, 1145, 230, 1145, 120, 80);
+        drag(mc, l, 1145, 232, 1145, 120, 80);
         realWait(l, 4500);
         check(l, "echo de B actif", () -> mix().b.echo > 0.3);
-        drag(mc, l, 1145, 230, 1145, 330, 200);
+        drag(mc, l, 1145, 232, 1145, 330, 200);
         say(l, "Boucle de 4 temps sur B");
-        click(mc, l, 1286, 645);
+        click(mc, l, 1286, 617);
         realWait(l, 6000);
         check(l, "B reste dans la boucle", () -> mix().b.loop && vpos(1) >= mix().b.loopStartMs - 100
                 && vpos(1) <= mix().b.loopEndMs + 100 && mix().b.loopEndMs - mix().b.loopStartMs > 1000);
         shot(mc, l, "dj_5_boucle");
-        click(mc, l, 1286, 645);
+        click(mc, l, 1286, 617);
         check(l, "boucle terminee", () -> !mix().b.loop);
 
-        say(l, "Repère 2 posé sur l'ordinateur : saut instantané");
-        click(mc, l, 1240 + 20 + 152 + 70, 100 + 618 + 18);
+        say(l, "Huit pads Hot Cue : saut instantané sur le repère 2");
+        click(mc, l, 1240 + 20 + 77 + 37, 100 + 618 + 18);
         check(l, "B a saute au repere 2 (40 s)", () -> Math.abs(vpos(1) - 40_000) < 1500);
         pause(l, 2500);
 
@@ -735,8 +743,10 @@ public final class DemoClient {
             return t != null && t.state().radius >= 44 && t.state().radius <= 52;
         });
 
+        say(l, "Rééquilibrer les basses et ouvrir le filtre avant le retour de A");
+        drag(mc,l,780,404,780,264,180);drag(mc,l,780,490,780,405,180);
         say(l, "AUTO-MIX : fondu automatique de B vers A en 8 s");
-        click(mc, l, 960, 680);
+        click(mc, l, 892, 680);
         realWait(l, 4000);
         shot(mc, l, "dj_7_automix");
         waitUntil(l, "auto-mix termine", () -> mix().crossfader < -0.99 && !mix().b.playing);
@@ -745,6 +755,19 @@ public final class DemoClient {
             var t = serverTurntable(mc);
             return t != null && t.state().a.hasTrack() && t.state().b.hasTrack() && t.state().crossfader < -0.9;
         });
+        say(l, "Nouveaux effets : Gate / Beat Repeat / Noise / Comb");
+        click(mc,l,775,566);
+        drag(mc,l,765,611,820,611,150);
+        realWait(l,2500);
+        say(l,"Pads : Beat Jump, Loop Roll et sampler original");
+        click(mc,l,244,697);
+        click(mc,l,545,736);
+        click(mc,l,244,697);
+        drag(mc,l,165,736,190,736,10);
+        check(l,"Roll relache et transport repris",()->!mix().a.loop);
+        click(mc,l,244,697);
+        click(mc,l,87,736);click(mc,l,164,736);click(mc,l,241,736);
+        realWait(l,2000);
         say(l, "Fin de la démonstration");
         pause(l, 2500);
         step(l, "fermer l'ecran", () -> mc.player.closeContainer(), () -> mc.screen == null, 500);
@@ -754,8 +777,9 @@ public final class DemoClient {
     /** Deux vrais sons (build/demo-tracks) sur la cle, avec tempo detecte et forme d'onde reels ; des reperes pour ce joueur. */
     private static void commitRealTracks(Minecraft mc, UsbLibrary lib, ServerPlayer player) throws Exception {
         Path tracksDir = mc.gameDirectory.toPath().resolve("../../build/demo-tracks").normalize();
-        String[] files = {"neon_pulse", "midnight_groove"};
-        String[] titles = {"Neon Pulse", "Midnight Groove"};
+        boolean club=Boolean.getBoolean("djparties.club");
+        String[] files=club?new String[]{"club_a","club_colors"}:new String[]{"neon_pulse","midnight_groove"};
+        String[] titles=club?new String[]{"kontraamusic - Sweet On Me","kontraamusic - Colors"}:new String[]{"Neon Pulse","Midnight Groove"};
         for (int i = 0; i < files.length; i++) {
             Path ogg = tracksDir.resolve(files[i] + ".ogg");
             PcmTrack pcm = OggDecoder.decode(ogg);
@@ -770,7 +794,8 @@ public final class DemoClient {
             String id = UsbLibrary.newTrackId();
             Files.createDirectories(lib.stagingPath(id).getParent());
             Files.copy(ogg, lib.stagingPath(id));
-            TrackInfo t = lib.commit(id, titles[i], pcm.durationMs(), AudioAnalysis.estimateBpm(mono), AudioAnalysis.wavePeaks(mono));
+            double bpm=AudioAnalysis.estimateBpm(mono);
+            TrackInfo t = lib.commit(id, titles[i], pcm.durationMs(), bpm, AudioAnalysis.wavePeaks(mono), AudioAnalysis.estimateBeatOffset(mono,bpm), fr.killian.djparties.download.MusicAnalysis.analyze(mono));
             LOGGER.info("[demo] piste {} : {} s, tempo detecte {}", t.title(), t.durationMs() / 1000, t.bpm());
             if (i == 1) {
                 DJStorage.cues().set(player.getUUID(), id, 0, 20_000);
@@ -1003,7 +1028,7 @@ public final class DemoClient {
     private static java.util.UUID stageNet;
     private static net.minecraft.server.level.ServerPlayer bob;
 
-    private static void prepareStage(net.minecraft.server.MinecraftServer server) {
+    private static void prepareStage(net.minecraft.server.MinecraftServer server,Minecraft mc) {
         var player = server.getPlayerList().getPlayers().get(0);
         var level = player.serverLevel();
         level.setDayTime(18000);
@@ -1020,6 +1045,13 @@ public final class DemoClient {
                 }
             }
         }
+        // Décor club, reste ouvert vers la caméra pour les vues larges.
+        var dark=net.minecraft.world.level.block.Blocks.BLACK_CONCRETE.defaultBlockState();
+        var gray=net.minecraft.world.level.block.Blocks.GRAY_CONCRETE.defaultBlockState();
+        for(int x=-7;x<=15;x++)for(int y=0;y<5;y++)level.setBlock(b.offset(x,y,5),dark,2);
+        for(int z=-9;z<5;z++)for(int y=0;y<4;y++)level.setBlock(b.offset(-7,y,z),gray,2);
+        for(int x:new int[]{-5,0,7,14})for(int y=0;y<6;y++)level.setBlock(b.offset(x,y,4),gray,2);
+        for(int x=-5;x<=14;x++)level.setBlock(b.offset(x,5,4),net.minecraft.world.level.block.Blocks.IRON_BARS.defaultBlockState(),2);
         var north = Direction.NORTH;
         var console = ModBlocks.REGIE_CONSOLE.get().defaultBlockState().setValue(HorizontalDirectionalBlock.FACING, north);
         var main = console.setValue(fr.killian.djparties.block.RegieConsoleBlock.PART, fr.killian.djparties.block.RegieConsoleBlock.Part.MAIN);
@@ -1034,13 +1066,32 @@ public final class DemoClient {
         level.setBlock(deck.west(), tt.setValue(fr.killian.djparties.block.TurntableBlock.PART, fr.killian.djparties.block.TurntableBlock.Part.EXT), 3);
         var be = (fr.killian.djparties.block.entity.TurntableBlockEntity) level.getBlockEntity(deck);
         var a = be.state().a;
-        a.trackId = "00000000-0000-4000-8000-0000000000aa";
-        a.durationMs = 300_000;
-        a.bpm = 120;
-        a.playing = true;
+        turntablePos=deck;
+        ItemStack stageUsb=new ItemStack(ModItems.USB_STICK.get());
+        UUID stageUsbId=UsbStickItem.getOrCreateId(stageUsb);
+        try {
+            var lib=DJStorage.usb(stageUsbId); commitRealTracks(mc,lib,player);
+            be.insert(stageUsb);
+            var track=lib.list().get(0);
+            a.trackId=track.id(); a.durationMs=track.durationMs(); a.bpm=track.bpm(); a.beatOffsetMs=track.beatOffsetMs();
+            a.tempo=(float)(120/a.bpm); a.keyLock=true; a.loop=true; a.loopStartMs=0; a.loopEndMs=track.durationMs();
+            a.playing=true;
+        }catch(Exception e){throw new IllegalStateException(e);}
         be.state().crossfader = -1f;
         java.util.List<BlockPos> toLink = new ArrayList<>();
         toLink.add(deck);
+        // Four physical speaker types, all linked to the regie.
+        var speakers=List.of(ModBlocks.SPEAKER,ModBlocks.SUBWOOFER,ModBlocks.LINE_ARRAY,ModBlocks.MONITOR);
+        int[] sx={0,2,12,-3};
+        for(int i=0;i<speakers.size();i++){
+            BlockPos p=b.offset(sx[i],1,1);
+            level.setBlock(p,speakers.get(i).get().defaultBlockState().setValue(HorizontalDirectionalBlock.FACING,north),3);
+            toLink.add(p);
+        }
+        // Laser / LED visualizer paired with the same lighting groups.
+        level.setBlock(b.offset(0,3,3),ModBlocks.LASER.get().defaultBlockState().setValue(HorizontalDirectionalBlock.FACING,north),3);
+        level.setBlock(b.offset(7,2,2),ModBlocks.LED_PANEL.get().defaultBlockState().setValue(HorizontalDirectionalBlock.FACING,north),3);
+        toLink.add(b.offset(0,3,3));toLink.add(b.offset(7,2,2));
         // rack, machines (face au public : nord)
         level.setBlock(b.offset(1, 0, 0), ModBlocks.REGIE_RACK.get().defaultBlockState().setValue(HorizontalDirectionalBlock.FACING, north), 3);
         toLink.add(b.offset(1, 0, 0));
@@ -1091,7 +1142,7 @@ public final class DemoClient {
             if (dev.type == fr.killian.djparties.regie.DeviceType.LIGHT) {
                 var s = level.getBlockState(dev.pos);
                 g = s.getBlock() instanceof fr.killian.djparties.block.DanceFloorBlock ? 0
-                        : s.getBlock() instanceof fr.killian.djparties.block.StageLightBlock sl ? (sl.kind() == fr.killian.djparties.block.StageLightBlock.Kind.SPOT ? 1 : 2)
+                        : s.getBlock() instanceof fr.killian.djparties.block.StageLightBlock sl ? (sl.kind() == fr.killian.djparties.block.StageLightBlock.Kind.STROBE ? 2 : 1)
                         : s.getBlock() instanceof fr.killian.djparties.block.MirrorBallBlock ? 3 : 4;
             }
             if (g > 0) {
@@ -1121,20 +1172,20 @@ public final class DemoClient {
     private static void stage(Minecraft mc, List<Step> l) {
         step(l, "monter la scene et la regie (serveur)", () -> {
             var server = mc.getSingleplayerServer();
-            server.execute(() -> prepareStage(server));
+            server.execute(() -> prepareStage(server,mc));
             mc.options.hideGui = true;
         }, () -> stageNet != null && scene != null && mc.level.getBlockState(scene).is(ModBlocks.REGIE_CONSOLE.get()), 2500);
-        check(l, "50 appareils lies (platine, rack, 5 machines, 2 projecteurs, strobe, boule, 35 dalles, 4 lampes)", () -> net(mc).devices.size() == 50);
+        check(l, "56 appareils lies, dont quatre enceintes, laser et LED", () -> net(mc).devices.size() == 56);
         step(l, "heure", () -> LOGGER.info("[demo] heure client={} serveur={}", mc.level.getDayTime(), mc.getSingleplayerServer().overworld().getDayTime()), () -> true, 0);
         view(mc, l, "stage_1_avant", 6.5, 3.2, -11.0, 6.5, 0.8, 0.5);
-        say(l, "La régie : console, platine et machines. Tout est lié sans fil.");
+        say(l,Boolean.getBoolean("djparties.club")?"Sweet On Me / Colors - kontraamusic (CC0 / CC BY-NC 4.0) - DJParties Pro":"La régie : console, platine et machines. Tout est lié sans fil.");
         pause(l, 1200);
         view(mc, l, "stage_1b_devant_la_console", 0.0, 2.0, -2.0, 0.0, 0.8, 0.5);
         step(l, "clic droit sur la console", () -> mc.gameMode.useItemOn(mc.player, InteractionHand.MAIN_HAND,
                 new BlockHitResult(Vec3.atCenterOf(scene), Direction.UP, scene, false)),
                 () -> mc.screen instanceof fr.killian.djparties.client.ui.RegieScreen && ClientState.regie != null, 1500);
-        check(l, "le serveur a envoye l'etat complet", () -> ClientState.regie.devices().size() == 50 && ClientState.regie.bpm() == 0);
-        say(l, "La console de régie : effets, lumières, scènes, appareils liés");
+        check(l, "le serveur a envoye l'etat complet", () -> ClientState.regie.devices().size() == 56);
+        say(l, "Régie et sonorisation : quatre enceintes, effets et lumière. 16 scènes et timeline.");
         shot(mc, l, "stage_2_console_vide");
         pause(l, 1500);
         say(l, "Fumée en continu");
@@ -1170,9 +1221,20 @@ public final class DemoClient {
         check(l, "le tempo de la platine arrive a l'ecran (120 BPM)", () -> Math.round(ClientState.regie.bpm()) == 120);
         shot(mc, l, "stage_3_console_en_marche");
         pause(l, 2500);
+        say(l,"Couleur, intensité et mouvement du projecteur");
+        click(mc,l,350,440+40+54+24);
+        click(mc,l,415,440+40+54+24);
         say(l, "Mémoriser la scène 1");
         click(mc, l, 109, 999);
         waitUntil(l, "scene 1 memorisee", () -> ClientState.regie.sceneSaved()[0]);
+        say(l,"Timeline : préparer un cue sur le morceau");
+        click(mc,l,1790,140);
+        click(mc,l,1490,284);
+        waitUntil(l,"cue de show mémorisé",()->ClientState.regie!=null&&!ClientState.regie.showCues().isEmpty());
+        click(mc,l,1244,228);
+        waitUntil(l,"show arme",()->ClientState.regie!=null&&ClientState.regie.showEnabled());
+        shot(mc,l,"stage_show_timeline");
+        click(mc,l,1790,140);
         say(l, "ARRÊT D'URGENCE : tous les effets s'arrêtent et se verrouillent");
         click(mc, l, 1690, 45);
         waitUntil(l, "arret d'urgence", () -> ClientState.regie.emergency());

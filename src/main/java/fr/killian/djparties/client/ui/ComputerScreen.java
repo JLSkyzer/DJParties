@@ -36,6 +36,11 @@ public class ComputerScreen extends AbstractContainerScreen<ComputerMenu> {
     private final List<Hit> hits = new ArrayList<>();
     private TextField urlBox;
     private TextField renameBox;
+    private TextField searchBox, playlistBox,artistBox,genreBox;
+    private boolean metaEditing;
+    private String playlist = "";
+    private int sort;
+    private static final String[] SORTS = {"ORDER", "TITLE", "BPM", "TIME"};
     private String renamingId;
     private String selectedId;
     private long selectedMs = -1;
@@ -58,6 +63,9 @@ public class ComputerScreen extends AbstractContainerScreen<ComputerMenu> {
         super.init();
         urlBox = new TextField(Packets.MAX_URL, I18n.get("djparties.computer.add.placeholder"));
         renameBox = new TextField(Limits.MAX_TITLE_LENGTH, "");
+        searchBox = new TextField(80, "Search...");
+        playlistBox = new TextField(48, "Playlist / Favorites");
+        artistBox=new TextField(48,"Artist");genreBox=new TextField(48,"Genre");
         ModNetwork.CHANNEL.sendToServer(new Packets.RequestLibrary());
     }
 
@@ -104,7 +112,7 @@ public class ComputerScreen extends AbstractContainerScreen<ComputerMenu> {
         preview.tick(selectedId);
 
         drawTopBar(g, lib, tracks);
-        drawList(g, tracks, lib);
+        drawList(g, LibraryFilter.filter(tracks, lib == null || playlist.isBlank() ? null : lib.playlists().getOrDefault(playlist, List.of()), searchBox.value(), sort), lib);
         drawAddPanel(g);
         drawDetails(g, selected);
         drawWavePanel(g, selected, lib);
@@ -128,6 +136,11 @@ public class ComputerScreen extends AbstractContainerScreen<ComputerMenu> {
     private void drawList(GuiGraphics g, List<TrackInfo> tracks, ClientState.Library lib) {
         Ui.rrect(g, LIST_X, LIST_Y, LIST_W, LIST_H, 12, Ui.PANEL);
         Ui.text(g, I18n.get("djparties.computer.list.title"), LIST_X + 28, LIST_Y + 12, 32, Ui.TEXT);
+        Ui.rrect(g, LIST_X + 280, LIST_Y + 6, 290, 40, 6, 0xFF0B0D12);
+        searchBox.render(g, LIST_X + 280, LIST_Y + 6, 290, 40, 24);
+        button(g, LIST_X + 580, LIST_Y + 6, 126, 40, SORTS[sort], 0xFF222836, true, () -> { sort = (sort + 1) % 4; scroll = 0; });
+        button(g, LIST_X + 714, LIST_Y + 6, 320, 40, playlist.isBlank() ? "ALL TRACKS" : Ui.fit(playlist, 26, 290),
+                0xFF0E7490, lib != null, () -> { playlist = LibraryFilter.next(playlist, lib.playlists()); scroll = 0; });
         Ui.text(g, "#", LIST_X + 28, LIST_Y + 18 + 36, 22, Ui.MUTED);
         Ui.text(g, I18n.get("djparties.computer.col.title"), LIST_X + 90, LIST_Y + 18 + 36, 22, Ui.MUTED);
         Ui.textRight(g, I18n.get("djparties.computer.col.duration"), LIST_X + 700, LIST_Y + 18 + 36, 22, Ui.MUTED);
@@ -167,9 +180,9 @@ public class ComputerScreen extends AbstractContainerScreen<ComputerMenu> {
 
             int by = y + 8;
             int bx = LIST_X + LIST_W - 12 - 4 * 52 - 6;
-            iconButton(g, bx, by, index > 0, 0xFF222836, () -> move(t.id(), index - 1),
+            iconButton(g, bx, by, index > 0 && sort == 0 && playlist.isBlank() && searchBox.value().isBlank(), 0xFF222836, () -> move(t.id(), index - 1),
                     (gg, cx, cy, c) -> Ui.triangleUp(gg, cx, cy, 11, c));
-            iconButton(g, bx + 52, by, index < tracks.size() - 1, 0xFF222836, () -> move(t.id(), index + 1),
+            iconButton(g, bx + 52, by, index < tracks.size() - 1 && sort == 0 && playlist.isBlank() && searchBox.value().isBlank(), 0xFF222836, () -> move(t.id(), index + 1),
                     (gg, cx, cy, c) -> Ui.triangleDown(gg, cx, cy, 11, c));
             iconButton(g, bx + 104, by, true, 0xFF222836, () -> startRename(t),
                     (gg, cx, cy, c) -> Ui.textCentered(gg, "Aa", cx, cy - 13, 26, c));
@@ -257,11 +270,34 @@ public class ComputerScreen extends AbstractContainerScreen<ComputerMenu> {
             Ui.textCentered(g, I18n.get("djparties.computer.select_hint"), SIDE_X + SIDE_W / 2, y + 140, 30, Ui.MUTED);
             return;
         }
-        Ui.text(g, Ui.fit(selected.title(), 40, SIDE_W - 64), SIDE_X + 32, y + 24, 40, Ui.TEXT);
+        Ui.text(g, Ui.fit(selected.title(), 36, SIDE_W - 200), SIDE_X + 32, y + 24, 36, Ui.TEXT);
+        button(g,SIDE_X+590,y+20,118,40,metaEditing?"BACK":"META",0xFF0E7490,true,()->{
+            metaEditing=!metaEditing;artistBox.setValue(selected.artist());genreBox.setValue(selected.genre());artistBox.focused=genreBox.focused=false;
+        });
+        if(metaEditing){
+            Ui.text(g,"ARTIST",SIDE_X+32,y+85,24,Ui.MUTED);
+            Ui.rrect(g,SIDE_X+32,y+118,670,48,8,0xFF0B0D12);artistBox.render(g,SIDE_X+32,y+118,670,48,28);
+            Ui.text(g,"GENRE",SIDE_X+32,y+182,24,Ui.MUTED);
+            Ui.rrect(g,SIDE_X+32,y+215,670,48,8,0xFF0B0D12);genreBox.render(g,SIDE_X+32,y+215,670,48,28);
+            button(g,SIDE_X+32,y+278,210,44,"SAVE",0xFF0E7490,true,()->{
+                ModNetwork.CHANNEL.sendToServer(new Packets.EditTrack(Packets.EditOp.METADATA,selected.id(),artistBox.value()+"\t"+genreBox.value(),0));
+                metaEditing=false;artistBox.focused=genreBox.focused=false;
+            });
+            return;
+        }
+        Ui.text(g, selected.artist()+"  "+selected.genre(),SIDE_X+32,y+62,24,Ui.MUTED);
         Ui.text(g, I18n.get("djparties.computer.col.duration") + "  " + Ui.time(selected.durationMs()), SIDE_X + 32, y + 90, 28, Ui.MUTED);
-        Ui.text(g, "BPM  " + (selected.bpm() > 0 ? String.format("%.1f", selected.bpm()) : "-"), SIDE_X + 32, y + 130, 28, Ui.MUTED);
+        Ui.text(g, "BPM  " + (selected.bpm() > 0 ? String.format("%.1f", selected.bpm()) : "-")+"  KEY "+selected.musicalKey(), SIDE_X + 32, y + 130, 28, Ui.MUTED);
         Ui.text(g, I18n.get("djparties.computer.size", String.format("%.1f", selected.sizeBytes() / 1048576.0)), SIDE_X + 32, y + 170, 28, Ui.MUTED);
-        Ui.text(g, I18n.get("djparties.computer.cue_hint"), SIDE_X + 32, y + 240, 24, Ui.ACCENT);
+        Ui.text(g, "Beatgrid : " + selected.beatOffsetMs() + " ms  RMS "+String.format("%.1f",selected.rmsDb())+" dBFS", SIDE_X + 32, y + 214, 24, Ui.ACCENT);
+        double bpm = selected.bpm() > 0 ? selected.bpm() : 120;
+        button(g, SIDE_X + 32, y + 250, 112, 42, "BPM -", 0xFF222836, true, () -> setGrid(selected, Math.max(40, bpm - 0.1), selected.beatOffsetMs()));
+        button(g, SIDE_X + 152, y + 250, 112, 42, "BPM +", 0xFF222836, true, () -> setGrid(selected, Math.min(400, bpm + 0.1), selected.beatOffsetMs()));
+        button(g, SIDE_X + 272, y + 250, 220, 42, "FIRST BEAT", 0xFF0E7490, cueTarget() >= 0, () -> setGrid(selected, bpm, cueTarget()));
+        Ui.rrect(g, SIDE_X + 32, y + 299, 320, 34, 6, 0xFF0B0D12);
+        playlistBox.render(g, SIDE_X + 32, y + 299, 320, 34, 23);
+        button(g, SIDE_X + 362, y + 299, 102, 34, "+ LIST", 0xFF0E7490, true, () -> playlistEdit(selected, true));
+        button(g, SIDE_X + 474, y + 299, 102, 34, "- LIST", 0xFF3B2430, true, () -> playlistEdit(selected, false));
     }
 
     private void drawWavePanel(GuiGraphics g, TrackInfo selected, ClientState.Library lib) {
@@ -297,8 +333,8 @@ public class ComputerScreen extends AbstractContainerScreen<ComputerMenu> {
             Ui.textCentered(g, I18n.get("djparties.computer.loading"), WAVE_X + WAVE_W / 2, WAVE_Y + 34, 30, Ui.MUTED);
         }
         long[] cues = lib == null ? null : lib.cues().get(selected.id());
-        for (int i = 0; i < 4; i++) {
-            if (cues != null && cues[i] >= 0) {
+        for (int i = 0; i < Math.min(cues == null ? 0 : cues.length, 8); i++) {
+            if (cues[i] >= 0) {
                 int x = WAVE_X + (int) (cues[i] * WAVE_W / Math.max(1, selected.durationMs()));
                 Ui.rect(g, x - 2, WAVE_Y, 4, WAVE_H, Ui.CUE_COLORS[i]);
                 Ui.rect(g, x - 2, WAVE_Y - 6, 32, 30, Ui.CUE_COLORS[i]);
@@ -318,18 +354,18 @@ public class ComputerScreen extends AbstractContainerScreen<ComputerMenu> {
             Ui.rect(g, x - 1, WAVE_Y - 8, 3, WAVE_H + 16, PLAYHEAD);
             Ui.text(g, Ui.time(p), Math.min(x + 10, WAVE_X + WAVE_W - 110), WAVE_Y + WAVE_H + 4, 24, PLAYHEAD);
         }
-        for (int i = 0; i < 4; i++) {
-            int x = WAVE_X + i * 450;
+        for (int i = 0; i < 8; i++) {
+            int x = WAVE_X + i * 220;
             int y = WAVE_Y + WAVE_H + 34;
             int slot = i;
-            boolean set = cues != null && cues[i] >= 0;
+            boolean set = cues != null && i < cues.length && cues[i] >= 0;
             int color = Ui.CUE_COLORS[i];
             String label = (i + 1) + "   " + (set ? Ui.time(cues[i]) : "--:--.-");
-            button(g, x, y, 200, 44, label, Ui.mix(0xFF151922, color, set ? 0.45f : 0.15f), set,
+            button(g, x, y, 106, 44, label, Ui.mix(0xFF151922, color, set ? 0.45f : 0.15f), set,
                     () -> jump(cues[slot]));
-            button(g, x + 208, y, 140, 44, I18n.get("djparties.computer.cue.set"), 0xFF222836, cueTarget() >= 0,
+            button(g, x + 110, y, 62, 44, "SET", 0xFF222836, cueTarget() >= 0,
                     () -> setCue(slot, cueTarget()));
-            button(g, x + 356, y, 56, 44, "X", 0xFF3B2430, set, () -> setCue(slot, -1));
+            button(g, x + 176, y, 40, 44, "X", 0xFF3B2430, set, () -> setCue(slot, -1));
         }
     }
 
@@ -343,7 +379,8 @@ public class ComputerScreen extends AbstractContainerScreen<ComputerMenu> {
         boolean hover = enabled && inside(x, y, w, h);
         int fill = hover ? Ui.mix(base, 0xFFFFFFFF, 0.16f) : base;
         Ui.rrect(g, x, y, w, h, 8, enabled ? fill : Ui.mix(base, Ui.BG, 0.6f));
-        Ui.textCentered(g, label, x + w / 2, y + (h - 28) / 2, 28, enabled ? Ui.TEXT : 0xFF5A6072);
+        int size=28;while(size>16&&Ui.textWidth(label,size)>w-8)size--;
+        Ui.textCentered(g, label, x+w/2,y+(h-size)/2,size,enabled?Ui.TEXT:0xFF5A6072);
         if (enabled) {
             hits.add(new Hit(x, y, w, h, action));
         }
@@ -381,6 +418,7 @@ public class ComputerScreen extends AbstractContainerScreen<ComputerMenu> {
         if (!id.equals(selectedId)) {
             selectedId = id;
             selectedMs = -1;
+            metaEditing=false;artistBox.focused=genreBox.focused=false;
             if (!ClientState.WAVES.containsKey(id)) {
                 ModNetwork.CHANNEL.sendToServer(new Packets.RequestWave(id));
             }
@@ -462,6 +500,16 @@ public class ComputerScreen extends AbstractContainerScreen<ComputerMenu> {
         }
     }
 
+    private void playlistEdit(TrackInfo track, boolean add) {
+        String name = playlistBox.value().isBlank() ? (playlist.isBlank() ? "Favorites" : playlist) : playlistBox.value();
+        ModNetwork.CHANNEL.sendToServer(new Packets.EditTrack(add ? Packets.EditOp.PLAYLIST_ADD : Packets.EditOp.PLAYLIST_REMOVE, track.id(), name, 0));
+    }
+
+    private void setGrid(TrackInfo track, double bpm, long offset) {
+        ModNetwork.CHANNEL.sendToServer(new Packets.EditTrack(Packets.EditOp.GRID, track.id(),
+                Double.toString(bpm), (int) Math.max(0, Math.min(Integer.MAX_VALUE, offset))));
+    }
+
     private void setCue(int slot, long ms) {
         if (selectedId != null) {
             ModNetwork.CHANNEL.sendToServer(new Packets.SetCue(selectedId, slot, ms));
@@ -485,6 +533,14 @@ public class ComputerScreen extends AbstractContainerScreen<ComputerMenu> {
         double vx = layout.toVirtualX(sx);
         double vy = layout.toVirtualY(sy);
         if (button == 0) {
+            if(metaEditing){
+                boolean artist=artistBox.click(vx,vy),genre=genreBox.click(vx,vy);
+                if(artist||genre){searchBox.focused=playlistBox.focused=urlBox.focused=false;cancelRename();return true;}
+            }
+            boolean search = searchBox.click(vx, vy);
+            boolean list = selectedId != null && playlistBox.click(vx, vy);
+            if (search || list) { urlBox.focused = false; cancelRename(); return true; }
+            searchBox.focused = playlistBox.focused = false;
             if (renamingId != null && renameBox.click(vx, vy)) {
                 return true;
             }
@@ -550,6 +606,17 @@ public class ComputerScreen extends AbstractContainerScreen<ComputerMenu> {
 
     @Override
     public boolean keyPressed(int key, int scan, int mods) {
+        if(artistBox.focused||genreBox.focused){
+            TextField box=artistBox.focused?artistBox:genreBox;
+            if(key==GLFW.GLFW_KEY_ESCAPE||key==GLFW.GLFW_KEY_ENTER)box.focused=false;else box.keyPressed(key,mods);
+            return true;
+        }
+        if (searchBox.focused || playlistBox.focused) {
+            TextField box = searchBox.focused ? searchBox : playlistBox;
+            if (key == GLFW.GLFW_KEY_ESCAPE || key == GLFW.GLFW_KEY_ENTER) box.focused = false;
+            else box.keyPressed(key, mods);
+            return true;
+        }
         if (renamingId != null && renameBox.focused) {
             if (key == GLFW.GLFW_KEY_ENTER || key == GLFW.GLFW_KEY_KP_ENTER) {
                 commitRename();
@@ -576,7 +643,7 @@ public class ComputerScreen extends AbstractContainerScreen<ComputerMenu> {
                 return true;
             }
             int slot = key - GLFW.GLFW_KEY_1;
-            if (slot >= 0 && slot < 4 && cueTarget() >= 0) {
+            if (slot >= 0 && slot < 8 && cueTarget() >= 0) {
                 setCue(slot, cueTarget());   // pendant l'ecoute : un repere a la volee, sur ce qu'on entend
                 return true;
             }
@@ -589,6 +656,10 @@ public class ComputerScreen extends AbstractContainerScreen<ComputerMenu> {
 
     @Override
     public boolean charTyped(char c, int mods) {
+        if(artistBox.focused)return artistBox.charTyped(c);
+        if(genreBox.focused)return genreBox.charTyped(c);
+        if (searchBox.focused) return searchBox.charTyped(c);
+        if (playlistBox.focused) return playlistBox.charTyped(c);
         if (renamingId != null && renameBox.focused) {
             return renameBox.charTyped(c);
         }

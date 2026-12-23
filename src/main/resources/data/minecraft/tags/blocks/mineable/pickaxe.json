@@ -53,6 +53,12 @@
     "djparties:stage_strobe",
     "djparties:stage_spot",
     "djparties:mirror_ball",
-    "djparties:dance_floor"
+    "djparties:dance_floor",
+    "djparties:speaker",
+    "djparties:subwoofer",
+    "djparties:monitor",
+    "djparties:line_array",
+    "djparties:stage_laser",
+    "djparties:led_panel"
   ]
 }

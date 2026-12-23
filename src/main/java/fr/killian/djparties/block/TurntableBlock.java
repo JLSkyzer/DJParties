@@ -129,6 +129,15 @@ public class TurntableBlock extends HorizontalDirectionalBlock implements Entity
         if (!(level.getBlockEntity(main) instanceof TurntableBlockEntity turntable)) {
             return InteractionResult.PASS;
         }
+        if(player instanceof ServerPlayer sp){
+            String dim=level.dimension().location().toString();
+            for(var n:fr.killian.djparties.regie.RegieData.get(sp.server).networks.values()){
+                if(n.findAt(dim,main)!=null&&!fr.killian.djparties.regie.RegieService.canControl(sp,n)){
+                    player.displayClientMessage(Component.translatable("djparties.regie.not_allowed",n.ownerName),true);
+                    return InteractionResult.CONSUME;
+                }
+            }
+        }
         ItemStack held = player.getItemInHand(hand);
         if (held.getItem() instanceof UsbStickItem && !turntable.hasUsb()) {
             ItemStack one = held.split(1);
@@ -154,7 +163,7 @@ public class TurntableBlock extends HorizontalDirectionalBlock implements Entity
 
     /** Rend la cle au joueur depuis l'ecran de la platine. */
     public static void ejectTo(Level level, BlockPos main, Player player) {
-        if (level.getBlockEntity(main) instanceof TurntableBlockEntity turntable && turntable.hasUsb()) {
+        if (level.getBlockEntity(main) instanceof TurntableBlockEntity turntable && turntable.hasUsb() && player.getUUID().equals(turntable.dj())) {
             ItemStack usb = turntable.eject();
             if (!player.getInventory().add(usb)) {
                 player.drop(usb, false);

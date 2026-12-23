@@ -9,7 +9,8 @@ public enum DeviceType {
     /** Une platine : donne le tempo aux modes « sur le temps ». */
     TURNTABLE("turntable", 0xFFA78BFA),
     /** Toute lumiere : lampe de Simply Light (commutable) ou lumiere de scene. */
-    LIGHT("light", 0xFFF59E0B);
+    LIGHT("light", 0xFFF59E0B),
+    SPEAKER("speaker", 0xFF38BDF8);
 
     public static final int EFFECT_COUNT = 5;
     public final String id;

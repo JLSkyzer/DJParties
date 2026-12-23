@@ -18,12 +18,13 @@ import net.minecraft.nbt.Tag;
  * Les champs « transitoires » (horloge, journal) ne sont pas sauvegardes.
  */
 public final class Network {
-    public static final int SCENES = 4;
+    public static final int SCENES = 16;
     public static final int LOG_LINES = 6;
 
-    public record Scene(Mode[] groups, Mode[] effects) {
+    public record Scene(Mode[] groups, Mode[] effects, int[] styles) {
+        public Scene(Mode[] groups,Mode[] effects){this(groups,effects,defaultStyles());}
         Scene copy() {
-            return new Scene(groups.clone(), effects.clone());
+            return new Scene(groups.clone(), effects.clone(),styles.clone());
         }
     }
 
@@ -38,7 +39,17 @@ public final class Network {
     public final List<Device> devices = new ArrayList<>();
     public final Mode[] effects = new Mode[DeviceType.EFFECT_COUNT];
     public final Mode[] groups = new Mode[Device.GROUPS];
+    public final int[] styles = defaultStyles();
+    private static int[] defaultStyles(){int[] r=new int[Device.GROUPS];Arrays.fill(r,0|(3<<4)|(1<<6));return r;}
+    public static int safeStyle(int s){return Math.min(8,s&15)|(((s>>4)&3)<<4)|(((s>>6)&3)<<6);}
     public final Scene[] scenes = new Scene[SCENES];
+    public final String[] sceneNames = new String[SCENES];
+    public final ShowTimeline timeline = new ShowTimeline();
+    public boolean showEnabled;
+    public String currentTrack = "";
+    public long currentPosition;
+    public String bandsTrack="";
+    public byte[] bands=new byte[0];
     public boolean emergency;
 
     // transitoire
@@ -63,6 +74,7 @@ public final class Network {
         this.consolePos = consolePos.immutable();
         Arrays.fill(effects, Mode.OFF);
         Arrays.fill(groups, Mode.OFF);
+        Arrays.fill(sceneNames, "");
     }
 
     public Device find(UUID deviceId) {
@@ -136,17 +148,25 @@ public final class Network {
         t.put("Devices", d);
         t.putIntArray("Effects", Arrays.stream(effects).mapToInt(Enum::ordinal).toArray());
         t.putIntArray("Groups", Arrays.stream(groups).mapToInt(Enum::ordinal).toArray());
+        t.putIntArray("Styles",styles);
         ListTag sc = new ListTag();
         for (int i = 0; i < SCENES; i++) {
             CompoundTag e = new CompoundTag();
             e.putInt("Slot", i);
+            e.putString("Name", sceneNames[i]);
             if (scenes[i] != null) {
                 e.putIntArray("Groups", Arrays.stream(scenes[i].groups()).mapToInt(Enum::ordinal).toArray());
                 e.putIntArray("Effects", Arrays.stream(scenes[i].effects()).mapToInt(Enum::ordinal).toArray());
+                e.putIntArray("Styles",scenes[i].styles());
                 sc.add(e);
             }
         }
         t.put("Scenes", sc);
+        ListTag show = new ListTag();
+        for (ShowTimeline.Cue cue : timeline.cues()) {
+            CompoundTag e = new CompoundTag(); e.putString("Track",cue.track()); e.putLong("Ms",cue.ms()); e.putInt("Scene",cue.scene()); show.add(e);
+        }
+        t.put("ShowTimeline",show);
         return t;
     }
 
@@ -164,6 +184,7 @@ public final class Network {
         }
         readModes(t.getIntArray("Effects"), n.effects, true);
         readModes(t.getIntArray("Groups"), n.groups, false);
+        int[] st=t.getIntArray("Styles");for(int i=0;i<Math.min(st.length,n.styles.length);i++)n.styles[i]=safeStyle(st[i]);
         for (Tag e : t.getList("Scenes", Tag.TAG_COMPOUND)) {
             CompoundTag c = (CompoundTag) e;
             int slot = c.getInt("Slot");
@@ -173,8 +194,14 @@ public final class Network {
                 Arrays.fill(ef, Mode.OFF);
                 readModes(c.getIntArray("Groups"), g, false);
                 readModes(c.getIntArray("Effects"), ef, true);
-                n.scenes[slot] = new Scene(g, ef);
+                int[] styles=defaultStyles(),raw=c.getIntArray("Styles");for(int i=0;i<Math.min(raw.length,styles.length);i++)styles[i]=safeStyle(raw[i]);
+                n.scenes[slot] = new Scene(g, ef,styles);
+                n.sceneNames[slot] = Device.clean(c.getString("Name"));
             }
+        }
+        for(Tag item:t.getList("ShowTimeline",Tag.TAG_COMPOUND)) {
+            CompoundTag c=(CompoundTag)item;
+            n.timeline.add(new ShowTimeline.Cue(c.getString("Track"),c.getLong("Ms"),c.getInt("Scene")));
         }
         // apres un redemarrage, rien ne doit repartir tout seul : les effets repartent eteints
         Arrays.fill(n.effects, Mode.OFF);

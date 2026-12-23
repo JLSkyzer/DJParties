@@ -128,3 +128,8 @@ figcaption{color:var(--mu);font-size:15px}
 .mode-on{color:var(--vert)}.mode-beat{color:var(--or)}
 
 @media (max-width:620px){h1,.art h1{font-size:44px}h2{font-size:30px}.w{gap:40px}.rep{width:36px;height:36px;font-size:18px;line-height:30px}}
+
+/* Parcours Pro : deux colonnes régulières, tableaux lisibles sur téléphone. */
+.primer-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
+.num{flex:0 0 46px}
+@media (max-width:620px){.primer-grid{grid-template-columns:1fr}.table{table-layout:fixed;overflow-wrap:anywhere}.table td,.table th{padding:9px 6px}.table code{overflow-wrap:anywhere;white-space:normal}.hero.gui .rep{width:24px;height:24px;font-size:13px;line-height:20px}.card{padding:14px}.etape>h2{gap:9px}.num{width:38px;height:38px;flex-basis:38px;font-size:25px}}

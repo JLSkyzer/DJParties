@@ -21,16 +21,19 @@ import org.slf4j.Logger;
  */
 public final class MixSession {
     private static final Logger LOGGER = LogUtils.getLogger();
-    private static final int FRAMES = 2048;
+    private static final int FRAMES = 1024;
     private static final int BUFFERS = 4;
 
     public final BlockPos pos;
     private final MixerCore core = new MixerCore();
     private final CompletableFuture<PcmTrack>[] loading = new CompletableFuture[2];
     private final String[] wantedTrack = {"", ""};
+    private final String[] loadingTrack = {"", ""};
+    private final String[] queuedTrack = {"", ""};
     private final int[] bump = new int[2];
     private volatile boolean local;
     private volatile float listenerGain;
+    private float occlusion,room;
     private volatile float volume = 1f;
     private volatile boolean running = true;
     private volatile boolean audible;
@@ -77,6 +80,10 @@ public final class MixSession {
         return listenerGain;
     }
 
+    public void setRoom(float blocked,float wet){
+        occlusion=blocked;room=wet;core.setRoom(wet,blocked);
+    }
+    public float occlusion(){return occlusion;}
     public void setListenerGain(float g) {
         listenerGain = g;
     }
@@ -91,29 +98,31 @@ public final class MixSession {
         MixState s = incoming.copy();
         for (int i = 0; i < 2; i++) {
             DeckState d = s.deck(i);
-            wantedTrack[i] = d.trackId;
             var voice = core.voice(i);
-            if (!d.trackId.equals(voice.loadedId()) && !d.trackId.equals(pendingId(i))) {
-                if (!d.hasTrack()) {
-                    voice.queueTrack("", null);
-                    loading[i] = null;
-                } else {
-                    request(d.trackId);
+            if (!d.trackId.equals(wantedTrack[i])) {
+                wantedTrack[i] = d.trackId;
+                loading[i] = null;
+                loadingTrack[i] = "";
+                queuedTrack[i] = "";
+                voice.queueTrack("", null);
+                if (d.hasTrack()) request(d.trackId);
+            }
+            // L'horloge auditeur se recale en douceur sur les petits ecarts.
+            float correction = 1f;
+            if (fromServer && (!local || s.autoPlay) && d.playing && !d.scratch && voice.hasAudio() && voice.loadedId().equals(d.trackId)) {
+                long error = d.positionMs - voice.positionMs();
+                if (d.loop && d.loopEndMs > d.loopStartMs) {
+                    long length = d.loopEndMs - d.loopStartMs;
+                    error = Math.floorMod(error + length / 2, length) - length / 2;
                 }
+                if (Math.abs(error) > 1500) bump[i]++;
+                else if (Math.abs(error) > 60) correction = 1f + Math.max(-0.035f, Math.min(0.035f, error / 4000f));
             }
-            // Un auditeur recale sa lecture sur le serveur des que l'ecart depasse 250 ms (le DJ, lui, est la reference).
-            if (fromServer && !local && d.playing && voice.hasAudio() && voice.loadedId().equals(d.trackId)
-                    && Math.abs(voice.positionMs() - d.positionMs) > 250) {
-                bump[i]++;
-            }
+            voice.setClockCorrection(correction);
             d.seekSerial = d.seekSerial * 64 + (bump[i] & 63);
         }
         core.setState(s);
         pollLoading();
-    }
-
-    private String pendingId(int i) {
-        return loading[i] != null ? wantedTrack[i] : "";
     }
 
     /** Appele a chaque tick client : lance ou termine les chargements de pistes. */
@@ -124,18 +133,23 @@ public final class MixSession {
     private void pollLoading() {
         for (int i = 0; i < 2; i++) {
             String want = wantedTrack[i];
-            if (want.isEmpty() || want.equals(core.voice(i).loadedId())) {
+            if (want.isEmpty() || want.equals(core.voice(i).loadedId()) || want.equals(queuedTrack[i])) {
                 continue;
             }
             CompletableFuture<PcmTrack> f = loading[i];
-            if (f == null) {
+            if (f == null || !want.equals(loadingTrack[i])) {
                 f = TrackLoader.get(want);
                 loading[i] = f;
+                loadingTrack[i] = want;
             }
             if (f != null && f.isDone()) {
+                String decodedId = loadingTrack[i];
                 loading[i] = null;
-                if (!f.isCompletedExceptionally()) {
-                    core.voice(i).queueTrack(want, f.join());
+                loadingTrack[i] = "";
+                if (!f.isCompletedExceptionally() && want.equals(decodedId)) {
+                    queuedTrack[i]=decodedId;
+                    core.voice(i).queueTrack(decodedId, f.join());
+                    problem = "";
                 } else {
                     problem = "decodage";
                 }
@@ -160,6 +174,8 @@ public final class MixSession {
      */
     public void promote() {
         local = true;
+        core.voice(0).setClockCorrection(1f);
+        core.voice(1).setClockCorrection(1f);
         lastSyncMs = System.currentTimeMillis();
     }
 

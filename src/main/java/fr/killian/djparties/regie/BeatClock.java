@@ -8,7 +8,7 @@ import fr.killian.djparties.dj.MixState;
  * Le numero de temps est compte depuis le debut de la piste : la grille n'est pas recalee sur le premier temps reel (limite connue).
  */
 public final class BeatClock {
-    public record Reading(double bpm, long positionMs, int deck) {}
+    public record Reading(double bpm, long positionMs, int deck, double sourceBpm, long beatOffsetMs, String track, java.util.UUID usb) {}
 
     /** La piste dominante qui joue, ou null si rien ne joue ou si le tempo est inconnu. */
     public static Reading read(MixState mix) {
@@ -22,7 +22,7 @@ public final class BeatClock {
             double weight = mix.crossGain(i) * d.gain;
             if (weight > bestWeight) {
                 bestWeight = weight;
-                best = new Reading(d.bpm, d.positionMs, i);
+                best = new Reading(d.bpm * d.tempo, d.positionMs, i, d.bpm, d.beatOffsetMs, d.trackId, mix.usbId);
             }
         }
         return best;

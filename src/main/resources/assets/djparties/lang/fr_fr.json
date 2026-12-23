@@ -156,5 +156,14 @@
   "djparties.remote.result.out_of_range": "Hors de portée (%2$s blocs de la console, ou d'un rack lui-même à portée)",
   "djparties.remote.result.too_many": "Trop d'appareils liés",
   "djparties.remote.result.wrong_dimension": "Autre dimension que la console",
-  "djparties.dj.cue": "CASQUE"
+  "djparties.dj.cue": "CASQUE",
+  "block.djparties.speaker": "Enceinte DJ",
+  "block.djparties.subwoofer": "Caisson de basses",
+  "block.djparties.monitor": "Retour DJ",
+  "block.djparties.line_array": "Line array",
+  "djparties.regie.device.speaker": "Enceinte",
+  "djparties.speaker.status": "Volume : %s%% | Portée : %s blocs",
+  "djparties.error.download_disabled": "Le téléchargement est désactivé pour ce joueur.",
+  "block.djparties.stage_laser": "Laser de scène",
+  "block.djparties.led_panel": "Panneau LED audio"
 }

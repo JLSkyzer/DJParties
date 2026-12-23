@@ -66,6 +66,30 @@ public final class RegieTests {
         }
     }
 
+    @GameTest(template=TEMPLATE,batch="regie-speakers-pro")
+    public static void speakerNetworkAndStylesAreApplied(GameTestHelper helper){
+        RegieService.reset();
+        ServerPlayer owner=player(helper,"SonoOwner");
+        Network n=console(helper,owner,new BlockPos(1,2,1));
+        BlockPos table=new BlockPos(3,2,3),speaker=new BlockPos(5,2,3),spot=new BlockPos(5,2,1);
+        helper.getLevel().setBlock(helper.absolutePos(table),ModBlocks.TURNTABLE.get().defaultBlockState()
+            .setValue(TurntableBlock.PART,TurntableBlock.Part.MAIN),3);
+        var result=RegieService.toggleLink(helper.getLevel().getServer(),owner,n,helper.getLevel(),helper.absolutePos(table));
+        if(result!=RegieService.LinkResult.LINKED){helper.fail("Turntable link failed: "+result);return;}
+        link(helper,owner,n,speaker,ModBlocks.SPEAKER.get(),RegieService.LinkResult.LINKED);
+        link(helper,owner,n,spot,ModBlocks.SPOT.get(),RegieService.LinkResult.LINKED);
+        var speakers=RegieService.speakersFor(helper.getLevel(),helper.absolutePos(table));
+        if(speakers.size()!=1||speakers.get(0).radius()!=64){helper.fail("Speaker routing invalid: "+speakers);return;}
+        cmd(helper,owner,n,RegieOp.SET_STYLE,0,5|(2<<4)|(3<<6),"");
+        cmd(helper,owner,n,RegieOp.SET_GROUP,0,Mode.ON.ordinal(),"");
+        helper.runAfterDelay(3,()->{
+            var s=helper.getBlockState(spot);
+            if(s.getValue(fr.killian.djparties.block.StageLightBlock.COLOR)!=5||s.getValue(fr.killian.djparties.block.StageLightBlock.INTENSITY)!=2){
+                helper.fail("Spot style not applied");return;}
+            helper.succeed();
+        });
+    }
+
     @GameTest(template = TEMPLATE, batch = "regie0")
     public static void consoleCreatesItsNetworkAndBreakingItDeletesIt(GameTestHelper helper) {
         RegieService.reset();

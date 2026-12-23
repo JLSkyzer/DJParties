@@ -104,7 +104,7 @@ class PacketsTest {
         assertEquals(250, sync.maxTracks());
         assertEquals(8, sync.maxMinutes());
         assertEquals(track, sync.tracks().get(0));
-        assertArrayEquals(new long[]{1, -1, 3, -1}, sync.cues().get(track.id()));
+        assertArrayEquals(new long[]{1, -1, 3, -1, -1, -1, -1, -1}, sync.cues().get(track.id()));
 
         new Packets.RequestAudio(track.id(), new BlockPos(1, 2, 3)).encode(buf);
         var near = Packets.RequestAudio.decode(buf);

@@ -113,5 +113,31 @@ public final class AudioAnalysis {
         return Math.round(frameRate * 60 / lag * 10) / 10.0;
     }
 
+    /** Estimation de phase : replie les attaques sur la periode et retient la phase dominante. */
+    public static long estimateBeatOffset(short[] pcm, double bpm) {
+        double period = fr.killian.djparties.dj.BeatGrid.period(bpm);
+        if (period == 0 || pcm.length < SAMPLE_RATE * 2) return 0;
+        int bins = 64;
+        double[] votes = new double[bins];
+        double previous = 0;
+        for (int from = 0; from + HOP < pcm.length; from += HOP) {
+            double power = 0;
+            for (int i = from; i < from + HOP; i++) power += (double) pcm[i] * pcm[i];
+            double energy = Math.sqrt(power / HOP);
+            double onset = Math.max(0, energy - previous);
+            previous = energy;
+            double ms = from * 1000.0 / SAMPLE_RATE;
+            int bin = (int) (ms % period / period * bins);
+            votes[bin] += onset;
+        }
+        int best = 0;
+        double max = -1;
+        for (int i = 0; i < bins; i++) {
+            double v = votes[i] + 0.6 * (votes[(i + 1) % bins] + votes[(i + bins - 1) % bins]);
+            if (v > max) { best = i; max = v; }
+        }
+        return Math.round((best + 0.5) * period / bins);
+    }
+
     private AudioAnalysis() {}
 }

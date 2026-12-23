@@ -42,6 +42,9 @@ public class RegieScreen extends AbstractContainerScreen<RegieMenu> {
     private final List<Hit> hits = new ArrayList<>();
     private TextField renameBox;
     private TextField guestBox;
+    private TextField sceneNameBox, timeBox;
+    private boolean showPanel;
+    private int scenePage, showScene, showScroll;
     private String renamingId;
     private int scroll;
     private double mouseX, mouseY;
@@ -57,6 +60,8 @@ public class RegieScreen extends AbstractContainerScreen<RegieMenu> {
         super.init();
         renameBox = new TextField(Device.MAX_NAME, "");
         guestBox = new TextField(16, I18n.get("djparties.regie.guest.placeholder"));
+        sceneNameBox = new TextField(Device.MAX_NAME,"Scene name");
+        timeBox = new TextField(10,"Time (sec)");
         ClientState.regie = null;
     }
 
@@ -103,7 +108,9 @@ public class RegieScreen extends AbstractContainerScreen<RegieMenu> {
         drawEffects(g, s);
         drawLights(g, s);
         drawScenes(g, s);
-        drawDevices(g, s);
+        if(showPanel) drawShow(g,s); else drawDevices(g,s);
+        smallButton(g,DEV_X+DEV_W-158,DEV_Y+12,140,34,showPanel?"DEVICES":"SHOW",Ui.ACCENT,true,
+                ()->{ showPanel=!showPanel; sceneNameBox.focused=timeBox.focused=false; });
         drawLog(g, s);
         drawAccess(g, s);
         layout.pop(g);
@@ -206,19 +213,25 @@ public class RegieScreen extends AbstractContainerScreen<RegieMenu> {
             int dot = DeviceType.LIGHT.color;
             Ui.disc(g, LIGHTS_X + 30, y + 24, 11, lit > 0 ? dot : Ui.LINE);
             Ui.text(g, I18n.get("djparties.regie.group", i + 1), LIGHTS_X + 56, y + 10, 28, Ui.TEXT);
-            Ui.text(g, n == 0 ? I18n.get("djparties.regie.none_linked") : I18n.get("djparties.regie.lit_count", lit, n), LIGHTS_X + 220, y + 13, 24,
-                    n == 0 ? Ui.LINE : Ui.MUTED);
+            final int group=i, style=s.styles()[i], color=style&15, intensity=(style>>4)&3, speed=(style>>6)&3;
+            smallButton(g,LIGHTS_X+220,y+8,58,32,m==Mode.BASS?"LOW":m==Mode.MID?"MID":m==Mode.HIGH?"HI":"AUD",0xFFA78BFA,true,
+                    ()->send(RegieOp.SET_GROUP,group, (m==Mode.BASS?Mode.MID:m==Mode.MID?Mode.HIGH:m==Mode.HIGH?Mode.OFF:Mode.BASS).ordinal(),""));
+            smallButton(g,LIGHTS_X+280,y+8,60,32,"C"+color,0xFF60A5FA,true,()->send(RegieOp.SET_STYLE,group,(style&~15)|((color+1)%9),""));
+            smallButton(g,LIGHTS_X+345,y+8,60,32,"I"+intensity,0xFFFACC15,true,()->send(RegieOp.SET_STYLE,group,(style&~48)|(((intensity+1)%4)<<4),""));
+            smallButton(g,LIGHTS_X+410,y+8,60,32,"S"+speed,0xFF34D399,true,()->send(RegieOp.SET_STYLE,group,(style&~192)|(((speed+1)%4)<<6),""));
             modeBar(g, LIGHTS_X + 480, y + 4, LIGHTS_W - 500, LIGHT_ROW_H - 14, Mode.FOR_LIGHTS, m, dot, i, RegieOp.SET_GROUP, false);
         }
     }
 
     private void drawScenes(GuiGraphics g, RegieSnapshot s) {
         Ui.text(g, I18n.get("djparties.regie.scenes"), SCENES_X, SCENES_Y - 40, 30, Ui.MUTED);
-        for (int i = 0; i < Network.SCENES; i++) {
-            int x = SCENES_X + i * 262, y = SCENES_Y;
+        smallButton(g,SCENES_X+700,SCENES_Y-36,150,28,"PAGE "+(scenePage+1),Ui.ACCENT,true,()->scenePage=(scenePage+1)%(Network.SCENES/4));
+        for (int card = 0; card < 4; card++) {
+            int i=scenePage*4+card;
+            int x = SCENES_X + card * 262, y = SCENES_Y;
             boolean saved = s.sceneSaved()[i];
             Ui.rrect(g, x, y, 250, 70, 12, Ui.PANEL);
-            Ui.text(g, I18n.get("djparties.regie.scene", i + 1), x + 16, y + 8, 26, saved ? Ui.TEXT : Ui.MUTED);
+            Ui.text(g, s.sceneNames().get(i).isBlank() ? I18n.get("djparties.regie.scene", i + 1) : Ui.fit(s.sceneNames().get(i),26,220), x+16,y+8,26,saved?Ui.TEXT:Ui.MUTED);
             final int slot = i;
             smallButton(g, x + 14, y + 38, 110, 26, I18n.get("djparties.regie.scene.save"), Ui.ACCENT, true, () -> send(RegieOp.SCENE_SAVE, slot, 0, ""));
             smallButton(g, x + 130, y + 38, 106, 26, I18n.get("djparties.regie.scene.load"), Ui.GOOD, saved, () -> send(RegieOp.SCENE_LOAD, slot, 0, ""));
@@ -228,9 +241,39 @@ public class RegieScreen extends AbstractContainerScreen<RegieMenu> {
     private void smallButton(GuiGraphics g, int x, int y, int w, int h, String label, int color, boolean enabled, Runnable r) {
         boolean over = enabled && hover(x, y, w, h);
         Ui.rrect(g, x, y, w, h, 8, enabled ? (over ? Ui.mix(color, 0xFFFFFFFF, 0.2f) : Ui.withAlpha(color, 255)) : 0xFF10131a);
-        Ui.textCentered(g, label, x + w / 2, y + (h - 22) / 2, 22, enabled ? 0xFF0B0D12 : Ui.LINE);
+        int size=22;while(size>14&&Ui.textWidth(label,size)>w-6)size--;
+        Ui.textCentered(g,label,x+w/2,y+(h-size)/2,size,enabled?0xFF0B0D12:Ui.LINE);
         if (enabled) {
             hit(x, y, w, h, r);
+        }
+    }
+
+    private void drawShow(GuiGraphics g,RegieSnapshot s) {
+        Ui.rrect(g,DEV_X,DEV_Y,DEV_W,DEV_H,14,Ui.PANEL);
+        Ui.text(g,"SHOW TIMELINE",DEV_X+24,DEV_Y+16,30,Ui.TEXT);
+        Ui.text(g,s.currentTrack().isBlank()?"No playing track": "PLAYHEAD "+Ui.time(s.currentPosition()),DEV_X+24,DEV_Y+60,26,Ui.MUTED);
+        smallButton(g,DEV_X+24,DEV_Y+98,160,40,s.showEnabled()?"DISARM":"ARM SHOW",s.showEnabled()?Ui.BAD:Ui.GOOD,!s.emergency(),()->send(RegieOp.SHOW_ENABLE,s.showEnabled()?0:1,0,""));
+        smallButton(g,DEV_X+200,DEV_Y+98,155,40,"SCENE "+(showScene+1),Ui.ACCENT,true,()->showScene=(showScene+1)%Network.SCENES);
+        Ui.rrect(g,DEV_X+370,DEV_Y+98,220,40,6,0xFF0B0D12);
+        sceneNameBox.render(g,DEV_X+370,DEV_Y+98,220,40,24);
+        smallButton(g,DEV_X+602,DEV_Y+98,112,40,"NAME",Ui.ACCENT,s.sceneSaved()[showScene],()->send(RegieOp.SCENE_NAME,showScene,0,sceneNameBox.value()));
+        Ui.rrect(g,DEV_X+24,DEV_Y+154,200,40,6,0xFF0B0D12);
+        timeBox.render(g,DEV_X+24,DEV_Y+154,200,40,24);
+        smallButton(g,DEV_X+240,DEV_Y+154,210,40,"ADD CUE",Ui.GOOD,!s.currentTrack().isBlank()&&s.sceneSaved()[showScene],()->{
+            int ms=-1;
+            if(!timeBox.value().isBlank()) try { ms=(int)Math.round(Double.parseDouble(timeBox.value())*1000); if(ms<0||ms>600000)return; } catch(NumberFormatException e){return;}
+            send(RegieOp.SHOW_ADD,showScene,ms,"");
+        });
+        var cues=s.showCues();
+        showScroll=Math.max(0,Math.min(showScroll,Math.max(0,cues.size()-6)));
+        Ui.text(g,"TIME                 SCENE",DEV_X+24,DEV_Y+218,24,Ui.MUTED);
+        for(int row=0;row<6&&showScroll+row<cues.size();row++){
+            var c=cues.get(showScroll+row); int y=DEV_Y+252+row*46;
+            Ui.rrect(g,DEV_X+14,y,DEV_W-28,42,8,Ui.PANEL_HI);
+            Ui.text(g,Ui.time(c.ms()),DEV_X+28,y+9,26,Ui.TEXT);
+            String name=s.sceneNames().get(c.scene());
+            Ui.text(g,name.isBlank()?"Scene "+(c.scene()+1):Ui.fit(name,26,390),DEV_X+198,y+9,26,Ui.TEXT);
+            smallButton(g,DEV_X+DEV_W-80,y+5,54,30,"X",Ui.BAD,true,()->send(RegieOp.SHOW_REMOVE,0,(int)c.ms(),""));
         }
     }
 
@@ -269,12 +312,12 @@ public class RegieScreen extends AbstractContainerScreen<RegieMenu> {
             bx -= 54;
             smallButton(g, bx, y + 12, 50, 30, armed ? "?" : "X", Ui.BAD, true, () -> removeDevice(d));
             bx -= 80;
-            smallButton(g, bx, y + 12, 74, 30, I18n.get("djparties.regie.test"), Ui.ACCENT, ok && d.type() != DeviceType.RACK && d.type() != DeviceType.TURNTABLE,
+            smallButton(g, bx, y + 12, 74, 30, I18n.get("djparties.regie.test"), Ui.ACCENT, ok && d.type() != DeviceType.RACK && d.type() != DeviceType.TURNTABLE && d.type()!=DeviceType.SPEAKER,
                     () -> send(RegieOp.TEST_DEVICE, 0, 0, idKey));
-            if (d.type() == DeviceType.LIGHT) {
+            if (d.type() == DeviceType.LIGHT || d.type()==DeviceType.SPEAKER || d.type()==DeviceType.TURNTABLE) {
                 bx -= 110;
                 final int next = (d.group() + 1) % Device.GROUPS;
-                smallButton(g, bx, y + 12, 104, 30, I18n.get("djparties.regie.group.short", d.group() + 1), DeviceType.LIGHT.color, true,
+                smallButton(g, bx, y + 12, 104, 30, d.type()==DeviceType.LIGHT?I18n.get("djparties.regie.group.short", d.group()+1):"ZONE "+(d.group()+1), d.type().color, true,
                         () -> send(RegieOp.SET_DEVICE_GROUP, next, 0, idKey));
             }
         }
@@ -421,6 +464,10 @@ public class RegieScreen extends AbstractContainerScreen<RegieMenu> {
     public boolean mouseClicked(double mx, double my, int button) {
         double vx = layout.toVirtualX(mx), vy = layout.toVirtualY(my);
         if (button == 0) {
+            if(showPanel){
+                boolean scene=sceneNameBox.click(vx,vy),time=timeBox.click(vx,vy);
+                if(scene||time){renameBox.focused=guestBox.focused=false;return true;}
+            }
             boolean wasRenaming = renamingId != null;
             boolean inRename = renameBox.click(vx, vy);
             guestBox.click(vx, vy);
@@ -442,7 +489,7 @@ public class RegieScreen extends AbstractContainerScreen<RegieMenu> {
     public boolean mouseScrolled(double mx, double my, double delta) {
         double vx = layout.toVirtualX(mx), vy = layout.toVirtualY(my);
         if (vx >= DEV_X && vx < DEV_X + DEV_W && vy >= DEV_Y && vy < DEV_Y + DEV_H) {
-            scroll -= (int) Math.signum(delta);
+            if(showPanel) showScroll-=(int)Math.signum(delta); else scroll -= (int) Math.signum(delta);
             return true;
         }
         return false;
@@ -450,6 +497,12 @@ public class RegieScreen extends AbstractContainerScreen<RegieMenu> {
 
     @Override
     public boolean keyPressed(int key, int scan, int mods) {
+        if(sceneNameBox.focused||timeBox.focused) {
+            TextField box=sceneNameBox.focused?sceneNameBox:timeBox;
+            if(key==GLFW.GLFW_KEY_ENTER||key==GLFW.GLFW_KEY_ESCAPE) box.focused=false;
+            else box.keyPressed(key,mods);
+            return true;
+        }
         if (renameBox.focused) {
             if (key == GLFW.GLFW_KEY_ENTER || key == GLFW.GLFW_KEY_KP_ENTER) {
                 commitRename();
@@ -478,6 +531,8 @@ public class RegieScreen extends AbstractContainerScreen<RegieMenu> {
 
     @Override
     public boolean charTyped(char c, int mods) {
+        if(sceneNameBox.focused)return sceneNameBox.charTyped(c);
+        if(timeBox.focused)return timeBox.charTyped(c);
         if (renameBox.focused) {
             return renameBox.charTyped(c);
         }

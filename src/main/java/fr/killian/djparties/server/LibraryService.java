@@ -25,7 +25,7 @@ public final class LibraryService {
                 cues.put(t.id(), DJStorage.cues().get(player.getUUID(), t.id()));
             }
             ModNetwork.CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), new Packets.LibrarySync(usbId, tracks, cues,
-                    fr.killian.djparties.storage.Limits.maxTracksPerUsb(), (int) (fr.killian.djparties.storage.Limits.maxDurationMs() / 60_000)));
+                    fr.killian.djparties.storage.Limits.maxTracksPerUsb(), (int) (fr.killian.djparties.storage.Limits.maxDurationMs() / 60_000), DJStorage.playlists().get(player.getUUID(), usbId)));
         } catch (LibraryException e) {
             player.displayClientMessage(Component.translatable(e.reason.translationKey), true);
         }
@@ -34,7 +34,7 @@ public final class LibraryService {
     public static void sendWave(ServerPlayer player, UUID usbId, String trackId) {
         try {
             byte[] wave = DJStorage.usb(usbId).readWave(trackId);
-            ModNetwork.CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), new Packets.WaveData(trackId, wave));
+            ModNetwork.CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), new Packets.WaveData(trackId, wave,DJStorage.usb(usbId).readBands(trackId)));
         } catch (LibraryException e) {
             player.displayClientMessage(Component.translatable(e.reason.translationKey), true);
         }

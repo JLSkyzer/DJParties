@@ -10,7 +10,14 @@ import net.minecraft.network.FriendlyByteBuf;
 public record RegieSnapshot(UUID id, String name, String owner, boolean canManage, boolean openAccess, boolean emergency,
                             Mode[] effects, Mode[] groups, List<DeviceView> devices, boolean[] sceneSaved,
                             double bpm, long beat, int viewers, List<String> log, List<GuestView> guests,
-                            int linkRange, int rackRange, int maxDevices) {
+                            int linkRange, int rackRange, int maxDevices, List<String> sceneNames,
+                            boolean showEnabled, String currentTrack, long currentPosition, List<ShowTimeline.Cue> showCues, int[] styles) {
+    public RegieSnapshot(UUID id,String name,String owner,boolean canManage,boolean openAccess,boolean emergency,
+                         Mode[] effects,Mode[] groups,List<DeviceView> devices,boolean[] sceneSaved,double bpm,long beat,int viewers,
+                         List<String> log,List<GuestView> guests,int linkRange,int rackRange,int maxDevices) {
+        this(id,name,owner,canManage,openAccess,emergency,effects,groups,devices,java.util.Arrays.copyOf(sceneSaved,Network.SCENES),
+            bpm,beat,viewers,log,guests,linkRange,rackRange,maxDevices,java.util.Collections.nCopies(Network.SCENES,""),false,"",0,List.of(),new int[Device.GROUPS]);
+    }
     public static final int OK = 0, OUT_OF_RANGE = 1, UNLOADED = 2, MISSING = 3;
 
     /** active : l'effet est en train de fonctionner ; lit : la lumiere est allumee. */
@@ -20,7 +27,7 @@ public record RegieSnapshot(UUID id, String name, String owner, boolean canManag
 
     public RegieSnapshot withManage(boolean manage) {
         return new RegieSnapshot(id, name, owner, manage, openAccess, emergency, effects, groups, devices, sceneSaved, bpm, beat, viewers, log, guests,
-                linkRange, rackRange, maxDevices);
+                linkRange, rackRange, maxDevices, sceneNames, showEnabled, currentTrack, currentPosition, showCues,styles);
     }
 
     public void encode(FriendlyByteBuf b) {
@@ -65,6 +72,11 @@ public record RegieSnapshot(UUID id, String name, String owner, boolean canManag
         b.writeVarInt(linkRange);
         b.writeVarInt(rackRange);
         b.writeVarInt(maxDevices);
+        for(int i=0;i<Network.SCENES;i++) b.writeUtf(i<sceneNames.size()?sceneNames.get(i):"",Device.MAX_NAME);
+        b.writeBoolean(showEnabled); b.writeUtf(currentTrack,40); b.writeLong(currentPosition);
+        b.writeVarInt(showCues.size());
+        for(var cue:showCues){ b.writeLong(cue.ms()); b.writeVarInt(cue.scene()); }
+        for(int i=0;i<Device.GROUPS;i++)b.writeByte(styles[i]);
     }
 
     public static RegieSnapshot decode(FriendlyByteBuf b) {
@@ -101,8 +113,16 @@ public record RegieSnapshot(UUID id, String name, String owner, boolean canManag
         for (int i = 0; i < gn && i < 64; i++) {
             guests.add(new GuestView(b.readUUID(), b.readUtf(32)));
         }
+        int link=b.readVarInt(), rack=b.readVarInt(), max=b.readVarInt();
+        List<String> names=new ArrayList<>();
+        for(int i=0;i<Network.SCENES;i++) names.add(b.readUtf(Device.MAX_NAME));
+        boolean show=b.readBoolean(); String track=b.readUtf(40); long position=b.readLong();
+        int cn=b.readVarInt(); if(cn<0||cn>ShowTimeline.MAX_CUES) throw new IllegalArgumentException("Invalid timeline size");
+        List<ShowTimeline.Cue> cues=new ArrayList<>();
+        for(int i=0;i<cn;i++) cues.add(new ShowTimeline.Cue(track,b.readLong(),b.readVarInt()));
+        int[] styles=new int[Device.GROUPS];for(int i=0;i<styles.length;i++)styles[i]=Network.safeStyle(b.readUnsignedByte());
         return new RegieSnapshot(id, name, owner, manage, open, emergency, effects, groups, devices, scenes, bpm, beat, viewers, log, guests,
-                b.readVarInt(), b.readVarInt(), b.readVarInt());
+                link,rack,max,names,show,track,position,cues,styles);
     }
 
     public int count(DeviceType type) {

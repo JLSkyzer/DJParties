@@ -91,7 +91,7 @@ class RegieModelTest {
         assertTrue(back.devices().get(1).lit());
         assertEquals(127.5, back.bpm());
         assertEquals(4321L, back.beat());
-        assertArrayEquals(new boolean[]{true, false, false, true}, back.sceneSaved());
+        assertArrayEquals(java.util.Arrays.copyOf(new boolean[]{true, false, false, true}, Network.SCENES), back.sceneSaved());
         assertEquals("Bob\u001fdjparties.log.stop", back.log().get(0));
         assertEquals(128, back.rackRange());
         assertEquals(1, back.count(DeviceType.WATER));
@@ -139,7 +139,8 @@ class RegieModelTest {
         assertFalse(DeviceType.LIGHT.isEffect());
         assertEquals(DeviceType.LIGHT, DeviceType.byOrdinal(99), "valeur inconnue : lumiere, jamais une exception");
         assertNull(RegieOp.byOrdinal(-1));
-        assertEquals(RegieOp.RENAME_NETWORK, RegieOp.byOrdinal(RegieOp.values().length - 1));
+        assertEquals(RegieOp.RENAME_NETWORK, RegieOp.byOrdinal(12));
+        assertEquals(RegieOp.SET_STYLE, RegieOp.byOrdinal(RegieOp.values().length - 1));
         assertEquals(Device.GROUPS - 1, new Device(UUID.randomUUID(), DeviceType.LIGHT, "d", BlockPos.ZERO, "", 40).group);
     }
 }

@@ -53,6 +53,15 @@ public final class ServerHandlers {
                 case RENAME -> lib.rename(msg.trackId(), msg.text());
                 case DELETE -> lib.delete(msg.trackId());
                 case MOVE -> lib.move(msg.trackId(), msg.index());
+                case PLAYLIST_ADD, PLAYLIST_REMOVE -> {
+                    lib.get(msg.trackId());
+                    DJStorage.playlists().change(player.getUUID(), usb.get(), msg.text(), msg.trackId(), msg.op() == Packets.EditOp.PLAYLIST_ADD);
+                }
+                case METADATA -> {String[] parts=msg.text().split("\\t",2);lib.setMetadata(msg.trackId(),parts[0],parts.length>1?parts[1]:"");}
+                case GRID -> {
+                    try { lib.setGrid(msg.trackId(), Double.parseDouble(msg.text()), msg.index()); }
+                    catch (NumberFormatException ignored) {}
+                }
             }
         } catch (LibraryException e) {
             refuse(player, e);
@@ -62,6 +71,10 @@ public final class ServerHandlers {
 
     static void onStartDownload(StartDownload msg, Supplier<NetworkEvent.Context> ctx) {
         ServerPlayer player = ctx.get().getSender();
+        if(player==null)return;
+        if(msg.url().startsWith("local:") ? !player.hasPermissions(2) : (!fr.killian.djparties.DJConfig.allowDownload || fr.killian.djparties.DJConfig.downloadOpsOnly && !player.hasPermissions(2))){
+            player.displayClientMessage(Component.translatable("djparties.error.download_disabled"),true); return;
+        }
         session(ctx.get()).ifPresent(usb -> DownloadService.start(player, usb, msg.url()));
     }
 
@@ -72,8 +85,8 @@ public final class ServerHandlers {
             return;
         }
         try {
-            DJStorage.usb(usb.get()).get(msg.trackId());
-            DJStorage.cues().set(player.getUUID(), msg.trackId(), msg.slot(), msg.positionMs());
+            var track = DJStorage.usb(usb.get()).get(msg.trackId());
+            DJStorage.cues().set(player.getUUID(), msg.trackId(), msg.slot(), Math.min(track.durationMs(), msg.positionMs()));
         } catch (LibraryException e) {
             refuse(player, e);
         }
@@ -104,13 +117,21 @@ public final class ServerHandlers {
             return;
         }
         // Auditeur : seulement une piste actuellement chargee sur une platine proche.
-        if (player.level().isLoaded(msg.pos()) && player.distanceToSqr(Vec3.atCenterOf(msg.pos())) <= 160.0 * 160.0
+        if (player.level().isLoaded(msg.pos())
                 && player.level().getBlockEntity(msg.pos()) instanceof TurntableBlockEntity t) {
             MixState s = t.state();
-            if (s.usbId != null && (msg.trackId().equals(s.a.trackId) || msg.trackId().equals(s.b.trackId))) {
+            if (t.canHear(player, 8) && s.usbId != null
+                    && (msg.trackId().equals(s.a.trackId) || msg.trackId().equals(s.b.trackId))) {
                 AudioSender.enqueue(player, s.usbId, msg.trackId());
             }
         }
+    }
+
+    static void onAutoPlay(Packets.AutoPlay msg, Supplier<NetworkEvent.Context> ctx) {
+        ServerPlayer player = ctx.get().getSender();
+        if (player != null && player.containerMenu instanceof TurntableMenu menu && menu.stillValid(player)
+                && player.level().getBlockEntity(menu.pos()) instanceof TurntableBlockEntity t
+                && player.getUUID().equals(t.dj())) t.setAutoPlay(msg.enabled(), msg.fadeSeconds(), msg.playlist(), player.getUUID());
     }
 
     static void onMixUpdate(MixUpdate msg, Supplier<NetworkEvent.Context> ctx) {

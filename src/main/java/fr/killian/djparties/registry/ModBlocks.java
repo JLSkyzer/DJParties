@@ -35,5 +35,11 @@ public final class ModBlocks {
     public static final RegistryObject<Block> MIRROR_BALL = BLOCKS.register("mirror_ball", MirrorBallBlock::new);
     public static final RegistryObject<Block> DANCE_FLOOR = BLOCKS.register("dance_floor", DanceFloorBlock::new);
 
+    public static final RegistryObject<Block> SPEAKER = BLOCKS.register("speaker", () -> new fr.killian.djparties.block.SpeakerBlock(fr.killian.djparties.block.SpeakerBlock.Kind.SPEAKER));
+    public static final RegistryObject<Block> SUBWOOFER = BLOCKS.register("subwoofer", () -> new fr.killian.djparties.block.SpeakerBlock(fr.killian.djparties.block.SpeakerBlock.Kind.SUBWOOFER));
+    public static final RegistryObject<Block> MONITOR = BLOCKS.register("monitor", () -> new fr.killian.djparties.block.SpeakerBlock(fr.killian.djparties.block.SpeakerBlock.Kind.MONITOR));
+    public static final RegistryObject<Block> LINE_ARRAY = BLOCKS.register("line_array", () -> new fr.killian.djparties.block.SpeakerBlock(fr.killian.djparties.block.SpeakerBlock.Kind.LINE_ARRAY));
+    public static final RegistryObject<Block> LASER=BLOCKS.register("stage_laser",()->new StageLightBlock(StageLightBlock.Kind.LASER));
+    public static final RegistryObject<Block> LED_PANEL=BLOCKS.register("led_panel",()->new StageLightBlock(StageLightBlock.Kind.LED_PANEL));
     private ModBlocks() {}
 }

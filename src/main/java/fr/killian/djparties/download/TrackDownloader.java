@@ -89,6 +89,37 @@ public final class TrackDownloader {
         this.workDir = workDir;
     }
 
+    /** Local import limited to files placed by the administrator in djparties/imports. */
+    public TrackInfo importLocal(String name,UsbLibrary library,Progress progress) throws DownloadException {
+        String id=UsbLibrary.newTrackId();
+        try{
+            if(name.isBlank()||name.contains("/")||name.contains("\\")||name.contains(":")||name.contains("..")
+                ||!name.toLowerCase(java.util.Locale.ROOT).matches(".*\\.(ogg|mp3|wav|flac|m4a|aac)$"))
+                throw new DownloadException(DownloadException.BAD_URL,"Nom de fichier invalide");
+            Path imports=workDir.getParent().resolve("imports");
+            Path source=imports.resolve(name);
+            if(!Files.isRegularFile(source,java.nio.file.LinkOption.NOFOLLOW_LINKS)||!source.toRealPath().getParent().equals(imports.toRealPath())||Files.size(source)>100L*1024*1024)
+                throw new DownloadException(DownloadException.BAD_URL,"Import absent ou trop volumineux");
+            Tools tools=locator.ensure();
+            Path target=library.stagingPath(id);Files.createDirectories(target.getParent());
+            progress.update(Stage.CONVERTING,60);
+            // Local input only: ffmpeg must not follow network URLs embedded in a file.
+            var result=ProcessRunner.run(List.of(tools.ffmpeg().toString(),"-hide_banner","-loglevel","error","-nostdin","-y",
+                "-protocol_whitelist","file,pipe","-i",source.toString(),"-vn","-t",Long.toString(Limits.maxDurationMs()/1000+5),
+                "-ac","2","-ar","44100","-c:a","libvorbis","-q:a","4","-f","ogg",target.toString()),ENCODE_TIMEOUT,1<<16);
+            if(result.exitCode()!=0)throw new DownloadException(DownloadException.FAILED,"Import conversion failed");
+            progress.update(Stage.ANALYZING,88);
+            short[] pcm=decodePcm(tools,target);long duration=pcm.length*1000L/AudioAnalysis.SAMPLE_RATE;
+            if(duration<=0||duration>Limits.maxDurationMs()+DURATION_TOLERANCE_MS)throw new DownloadException(DownloadException.TOO_LONG,"Durée import");
+            double bpm=AudioAnalysis.estimateBpm(pcm);
+            TrackInfo track=library.commit(id,name.substring(0,name.lastIndexOf('.')),Math.min(duration,Limits.maxDurationMs()),bpm,
+                AudioAnalysis.wavePeaks(pcm),AudioAnalysis.estimateBeatOffset(pcm,bpm),MusicAnalysis.analyze(pcm));
+            progress.update(Stage.DONE,100);return track;
+        }catch(IOException e){throw new DownloadException(DownloadException.FAILED,"Import",e);}
+        catch(LibraryException e){throw DownloadException.of(e);}
+        finally{try{Files.deleteIfExists(library.stagingPath(id));}catch(Exception ignored){}}
+    }
+
     public TrackInfo download(String rawUrl, UsbLibrary library, Progress progress) throws DownloadException {
         URI url = UrlPolicy.validate(rawUrl);
         Tools tools = locator.ensure();
@@ -125,8 +156,9 @@ public final class TrackDownloader {
                 throw new DownloadException(DownloadException.TOO_LONG, durationMs + " ms mesures");
             }
             durationMs = Math.min(durationMs, Limits.maxDurationMs());
+            double bpm = AudioAnalysis.estimateBpm(pcm);
             TrackInfo track = library.commit(trackId, info.title(), durationMs,
-                    AudioAnalysis.estimateBpm(pcm), AudioAnalysis.wavePeaks(pcm));
+                    bpm, AudioAnalysis.wavePeaks(pcm), AudioAnalysis.estimateBeatOffset(pcm, bpm), MusicAnalysis.analyze(pcm));
             progress.update(Stage.DONE, 100);
             return track;
         } catch (LibraryException e) {

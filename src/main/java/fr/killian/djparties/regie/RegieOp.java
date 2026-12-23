@@ -26,7 +26,7 @@ public enum RegieOp {
     /** s = identifiant du joueur */
     REMOVE_GUEST,
     /** s = nouveau nom de la regie */
-    RENAME_NETWORK;
+    RENAME_NETWORK, SCENE_NAME, SHOW_ADD, SHOW_REMOVE, SHOW_ENABLE, SET_STYLE;
 
     public static RegieOp byOrdinal(int i) {
         RegieOp[] all = values();

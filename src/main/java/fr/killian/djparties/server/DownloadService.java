@@ -32,6 +32,7 @@ public final class DownloadService {
     public static synchronized void init(Path gameDir) {
         Path base = gameDir.resolve("djparties");
         Path work = base.resolve("tmp");
+        try{Files.createDirectories(base.resolve("imports"));}catch(IOException e){LOGGER.warn("Import folder unavailable",e);}
         deleteContents(work); // restes d'un arret brutal
         downloader = new TrackDownloader(new ToolLocator(base.resolve("tools")), work);
         pool = Executors.newFixedThreadPool(2, r -> {
@@ -71,7 +72,7 @@ public final class DownloadService {
                 long[] lastSent = {0};
                 int[] lastPercent = {-1};
                 String[] lastKey = {""};
-                var track = dl.download(url, DJStorage.usb(usbId), (stage, percent) -> {
+                TrackDownloader.Progress progress = (stage, percent) -> {
                     String key = "djparties.stage." + stage.name().toLowerCase();
                     long now = System.currentTimeMillis();
                     // Un message par changement d'etape, sinon au plus 4 par seconde et seulement si le pourcentage a bouge.
@@ -82,7 +83,8 @@ public final class DownloadService {
                     lastPercent[0] = percent;
                     lastSent[0] = now;
                     server.execute(() -> status(server, playerId, key, false, false, percent));
-                });
+                };
+                var track = url.startsWith("local:") ? dl.importLocal(url.substring(6).strip(),DJStorage.usb(usbId),progress) : dl.download(url,DJStorage.usb(usbId),progress);
                 LOGGER.info("[DJParties] {} a ajoute « {} » ({} ms) a la cle {}", player.getGameProfile().getName(), track.title(), track.durationMs(), usbId);
                 server.execute(() -> {
                     status(server, playerId, "djparties.stage.done", false, true, 100);

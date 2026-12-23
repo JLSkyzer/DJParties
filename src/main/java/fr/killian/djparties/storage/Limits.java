@@ -11,7 +11,7 @@ public final class Limits {
     public static final int ABSOLUTE_MAX_TRACKS = 1000;
     public static final int ABSOLUTE_MAX_MINUTES = 10;
     public static final int MAX_TITLE_LENGTH = 48;
-    public static final int CUE_SLOTS = 4;
+    public static final int CUE_SLOTS = 8;
 
     private static volatile int maxTracks = DEFAULT_MAX_TRACKS;
     private static volatile int maxMinutes = DEFAULT_MAX_MINUTES;

@@ -117,6 +117,31 @@ class DspTest {
     }
 
     @Test
+    void previousTrackCannotPlayUnderNewId() {
+        MixerCore core = new MixerCore();
+        MixState s = new MixState();
+        s.a.trackId = "new";
+        s.a.playing = true;
+        core.voice(0).setTrack("old", tone(440, 2, 0.6));
+        core.setState(s);
+        float[] out = new float[2048];
+        core.render(out, 1024, 1f);
+        assertEquals(0, rms(out, 0, out.length), 1e-8);
+    }
+
+    @Test
+    void clockCorrectionGraduallyChangesPlaybackRate() {
+        MixerCore core = new MixerCore();
+        MixState s = new MixState();
+        s.a.trackId = "x"; s.a.playing = true;
+        core.voice(0).setTrack("x", tone(440, 3, 0.3));
+        core.voice(0).setClockCorrection(1.03f);
+        core.setState(s);
+        core.render(new float[RATE * 2], RATE, 1f);
+        assertEquals(RATE * 1.03, core.voice(0).positionFrames(), 2);
+    }
+
+    @Test
     void tempoChangesPlaybackSpeed() {
         PcmTrack t = tone(440, 20, 0.3);
         for (float tempo : new float[]{1.0f, 1.1f, 0.9f}) {

@@ -43,5 +43,11 @@ public final class ModItems {
             ITEMS.register("dance_floor", () -> new BlockItem(ModBlocks.DANCE_FLOOR.get(), new Item.Properties()));
     public static final RegistryObject<Item> LINK_REMOTE = ITEMS.register("link_remote", fr.killian.djparties.item.LinkRemoteItem::new);
 
+    public static final RegistryObject<Item> SPEAKER = ITEMS.register("speaker", () -> new BlockItem(ModBlocks.SPEAKER.get(), new Item.Properties()));
+    public static final RegistryObject<Item> SUBWOOFER = ITEMS.register("subwoofer", () -> new BlockItem(ModBlocks.SUBWOOFER.get(), new Item.Properties()));
+    public static final RegistryObject<Item> MONITOR = ITEMS.register("monitor", () -> new BlockItem(ModBlocks.MONITOR.get(), new Item.Properties()));
+    public static final RegistryObject<Item> LINE_ARRAY = ITEMS.register("line_array", () -> new BlockItem(ModBlocks.LINE_ARRAY.get(), new Item.Properties()));
+    public static final RegistryObject<Item> LASER=ITEMS.register("stage_laser",()->new BlockItem(ModBlocks.LASER.get(),new Item.Properties()));
+    public static final RegistryObject<Item> LED_PANEL=ITEMS.register("led_panel",()->new BlockItem(ModBlocks.LED_PANEL.get(),new Item.Properties()));
     private ModItems() {}
 }

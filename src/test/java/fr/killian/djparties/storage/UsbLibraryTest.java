@@ -133,13 +133,13 @@ class UsbLibraryTest {
         UUID p1 = UUID.randomUUID();
         UUID p2 = UUID.randomUUID();
         String track = UsbLibrary.newTrackId();
-        assertArrayEquals(new long[]{-1, -1, -1, -1}, store.get(p1, track));
+        assertArrayEquals(new long[]{-1, -1, -1, -1, -1, -1, -1, -1}, store.get(p1, track));
         store.set(p1, track, 2, 45_000);
         store.set(p1, track, 0, 1_500);
-        assertArrayEquals(new long[]{1_500, -1, 45_000, -1}, new CueStore(tmp.resolve("cues")).get(p1, track));
-        assertArrayEquals(new long[]{-1, -1, -1, -1}, store.get(p2, track));
-        assertArrayEquals(new long[]{-1, -1, 45_000, -1}, store.set(p1, track, 0, CueStore.UNSET));
-        assertEquals(Reason.BAD_SLOT, reasonOf(() -> store.set(p1, track, 4, 0)));
+        assertArrayEquals(new long[]{1_500, -1, 45_000, -1, -1, -1, -1, -1}, new CueStore(tmp.resolve("cues")).get(p1, track));
+        assertArrayEquals(new long[]{-1, -1, -1, -1, -1, -1, -1, -1}, store.get(p2, track));
+        assertArrayEquals(new long[]{-1, -1, 45_000, -1, -1, -1, -1, -1}, store.set(p1, track, 0, CueStore.UNSET));
+        assertEquals(Reason.BAD_SLOT, reasonOf(() -> store.set(p1, track, 8, 0)));
         assertEquals(Reason.BAD_SLOT, reasonOf(() -> store.set(p1, track, 0, -2)));
         assertEquals(Reason.BAD_ID, reasonOf(() -> store.get(p1, "../x")));
     }

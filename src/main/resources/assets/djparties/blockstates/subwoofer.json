@@ -1,0 +1,20 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "djparties:block/subwoofer",
+      "y": 0
+    },
+    "facing=east": {
+      "model": "djparties:block/subwoofer",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "djparties:block/subwoofer",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "djparties:block/subwoofer",
+      "y": 270
+    }
+  }
+}

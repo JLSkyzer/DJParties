@@ -1,0 +1,20 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "djparties:block/monitor",
+      "y": 0
+    },
+    "facing=east": {
+      "model": "djparties:block/monitor",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "djparties:block/monitor",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "djparties:block/monitor",
+      "y": 270
+    }
+  }
+}

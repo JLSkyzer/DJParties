@@ -280,5 +280,14 @@
   "djparties.remote.result.out_of_range": "Out of range (%2$s blocks from the console, or from a rack that is itself in range)",
   "djparties.remote.result.too_many": "Too many linked devices",
   "djparties.remote.result.wrong_dimension": "Different dimension than the console",
-  "djparties.dj.cue": "CUE"
+  "djparties.dj.cue": "CUE",
+  "block.djparties.speaker": "DJ Speaker",
+  "block.djparties.subwoofer": "Subwoofer",
+  "block.djparties.monitor": "DJ Monitor",
+  "block.djparties.line_array": "Line Array",
+  "djparties.regie.device.speaker": "Speaker",
+  "djparties.speaker.status": "Volume: %s%% | Range: %s blocks",
+  "djparties.error.download_disabled": "Downloads are disabled for this player.",
+  "block.djparties.stage_laser": "Stage Laser",
+  "block.djparties.led_panel": "Audio LED Panel"
 }

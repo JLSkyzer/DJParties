@@ -26,7 +26,7 @@ public final class Packets {
         }
     }
 
-    public enum EditOp { RENAME, DELETE, MOVE }
+    public enum EditOp { RENAME, DELETE, MOVE, GRID, PLAYLIST_ADD, PLAYLIST_REMOVE, METADATA }
 
     public record EditTrack(EditOp op, String trackId, String text, int index) {
         void encode(FriendlyByteBuf buf) {
@@ -97,6 +97,13 @@ public final class Packets {
         }
     }
 
+    /** Lancement/arrêt d'une playlist, autonome même si l'écran ferme. */
+    public record AutoPlay(boolean enabled, int fadeSeconds, String playlist) {
+        public AutoPlay(boolean enabled, int fadeSeconds) { this(enabled, fadeSeconds, ""); }
+        void encode(FriendlyByteBuf buf) { buf.writeBoolean(enabled); buf.writeVarInt(fadeSeconds); buf.writeUtf(playlist, 48); }
+        static AutoPlay decode(FriendlyByteBuf buf) { return new AutoPlay(buf.readBoolean(), buf.readVarInt(), buf.readUtf(48)); }
+    }
+
     /** Le DJ envoie l'etat de sa platine. */
     public record MixUpdate(MixState state) {
         void encode(FriendlyByteBuf buf) {
@@ -124,6 +131,15 @@ public final class Packets {
         buf.writeUtf(d.trackId, 40);
         buf.writeLong(d.durationMs);
         buf.writeDouble(d.bpm);
+        buf.writeLong(d.beatOffsetMs);
+        buf.writeBoolean(d.quantize);
+        buf.writeBoolean(d.keyLock);
+        buf.writeVarInt(d.brakeMs);
+        buf.writeInt(d.sampleSerial);buf.writeByte(d.samplePad);buf.writeFloat(d.sampleLevel);
+        buf.writeByte(d.fxMode);
+        buf.writeFloat(d.fxAmount);
+        buf.writeFloat(d.fxBeats);buf.writeFloat(d.echoBeats);buf.writeFloat(d.echoFeedback);
+        buf.writeFloat(d.trim);
         buf.writeBoolean(d.playing);
         buf.writeLong(d.positionMs);
         buf.writeInt(d.seekSerial);
@@ -147,6 +163,15 @@ public final class Packets {
         d.trackId = buf.readUtf(40);
         d.durationMs = buf.readLong();
         d.bpm = buf.readDouble();
+        d.beatOffsetMs = buf.readLong();
+        d.quantize = buf.readBoolean();
+        d.keyLock = buf.readBoolean();
+        d.brakeMs=buf.readVarInt();
+        d.sampleSerial=buf.readInt();d.samplePad=buf.readUnsignedByte();d.sampleLevel=buf.readFloat();
+        d.fxMode = buf.readUnsignedByte();
+        d.fxAmount = buf.readFloat();
+        d.fxBeats=buf.readFloat();d.echoBeats=buf.readFloat();d.echoFeedback=buf.readFloat();
+        d.trim = buf.readFloat();
         d.playing = buf.readBoolean();
         d.positionMs = buf.readLong();
         d.seekSerial = buf.readInt();
@@ -174,6 +199,13 @@ public final class Packets {
         buf.writeFloat(m.crossfader);
         buf.writeFloat(m.master);
         buf.writeVarInt(m.radius);
+        buf.writeBoolean(m.autoPlay);
+        buf.writeVarInt(m.queuedTracks);buf.writeUtf(m.nextTitle,200);
+        buf.writeVarInt(m.speakers.size());
+        for (var s : m.speakers) {
+            buf.writeInt(s.x()); buf.writeInt(s.y()); buf.writeInt(s.z());
+            buf.writeFloat(s.gain()); buf.writeVarInt(s.radius()); buf.writeByte(s.facing()); buf.writeByte(s.kind());
+        }
         writeDeck(buf, m.a);
         writeDeck(buf, m.b);
     }
@@ -184,6 +216,18 @@ public final class Packets {
         m.crossfader = buf.readFloat();
         m.master = buf.readFloat();
         m.radius = buf.readVarInt();
+        m.autoPlay = buf.readBoolean();
+        m.queuedTracks=Math.max(0,Math.min(1000,buf.readVarInt()));m.nextTitle=buf.readUtf(200);
+        int n = buf.readVarInt();
+        if (n < 0 || n > 64) throw new IllegalArgumentException("Invalid speaker list");
+        var speakers = new ArrayList<fr.killian.djparties.dj.SpeakerSpec>();
+        for (int i=0;i<n;i++) {
+            int x=buf.readInt(), y=buf.readInt(), z=buf.readInt();
+            float g=buf.readFloat(); int radius=buf.readVarInt(), facing=buf.readUnsignedByte(), kind=buf.readUnsignedByte();
+            if (Float.isFinite(g) && g>=0 && g<=1 && radius>=4 && radius<=192 && facing<4 && kind<4)
+                speakers.add(new fr.killian.djparties.dj.SpeakerSpec(x,y,z,g,radius,facing,kind));
+        }
+        m.speakers=List.copyOf(speakers);
         readDeck(buf, m.a);
         readDeck(buf, m.b);
         return m;
@@ -192,7 +236,11 @@ public final class Packets {
     // ---------- serveur -> client ----------
 
     /** La bibliotheque de la cle et les balises de CE joueur (idPiste -> 4 positions, -1 = vide). */
-    public record LibrarySync(UUID usbId, List<TrackInfo> tracks, Map<String, long[]> cues, int maxTracks, int maxMinutes) {
+    public record LibrarySync(UUID usbId, List<TrackInfo> tracks, Map<String, long[]> cues, int maxTracks, int maxMinutes,
+                              Map<String, List<String>> playlists) {
+        public LibrarySync(UUID usbId, List<TrackInfo> tracks, Map<String, long[]> cues, int maxTracks, int maxMinutes) {
+            this(usbId, tracks, cues, maxTracks, maxMinutes, Map.of());
+        }
         void encode(FriendlyByteBuf buf) {
             buf.writeUUID(usbId);
             buf.writeVarInt(maxTracks);
@@ -204,11 +252,18 @@ public final class Packets {
                 buf.writeLong(t.durationMs());
                 buf.writeDouble(t.bpm());
                 buf.writeLong(t.sizeBytes());
+                buf.writeLong(t.beatOffsetMs());
+                buf.writeUtf(t.artist(),48);buf.writeUtf(t.genre(),48);buf.writeUtf(t.musicalKey(),8);buf.writeDouble(t.rmsDb());
                 long[] c = cues.get(t.id());
-                for (int i = 0; i < 4; i++) {
-                    buf.writeLong(c == null ? -1 : c[i]);
+                for (int i = 0; i < fr.killian.djparties.storage.Limits.CUE_SLOTS; i++) {
+                    buf.writeLong(c == null || i >= c.length ? -1 : c[i]);
                 }
             }
+            buf.writeVarInt(playlists.size());
+            playlists.forEach((name, ids) -> {
+                buf.writeUtf(name, 48); buf.writeVarInt(ids.size());
+                ids.forEach(id -> buf.writeUtf(id, 40));
+            });
         }
 
         static LibrarySync decode(FriendlyByteBuf buf) {
@@ -216,18 +271,30 @@ public final class Packets {
             int maxTracks = buf.readVarInt();
             int maxMinutes = buf.readVarInt();
             int n = buf.readVarInt();
+            if (n < 0 || n > fr.killian.djparties.storage.Limits.ABSOLUTE_MAX_TRACKS) throw new IllegalArgumentException("Invalid library size");
             List<TrackInfo> tracks = new ArrayList<>();
             Map<String, long[]> cues = new HashMap<>();
             for (int i = 0; i < n; i++) {
-                TrackInfo t = new TrackInfo(buf.readUtf(40), buf.readUtf(200), buf.readLong(), buf.readDouble(), buf.readLong());
+                TrackInfo t = new TrackInfo(buf.readUtf(40),buf.readUtf(200),buf.readLong(),buf.readDouble(),buf.readLong(),buf.readLong(),buf.readUtf(48),buf.readUtf(48),buf.readUtf(8),buf.readDouble());
                 tracks.add(t);
-                long[] c = new long[4];
-                for (int k = 0; k < 4; k++) {
+                long[] c = new long[fr.killian.djparties.storage.Limits.CUE_SLOTS];
+                for (int k = 0; k < c.length; k++) {
                     c[k] = buf.readLong();
                 }
                 cues.put(t.id(), c);
             }
-            return new LibrarySync(usb, tracks, cues, maxTracks, maxMinutes);
+            Map<String, List<String>> playlists = new java.util.LinkedHashMap<>();
+            int groups = buf.readVarInt(), entries = 0;
+            if (groups < 0 || groups > fr.killian.djparties.storage.PlaylistStore.MAX_LISTS) throw new IllegalArgumentException("Invalid playlist count");
+            for (int i = 0; i < groups; i++) {
+                String name = buf.readUtf(48); int count = buf.readVarInt();
+                if (count < 0 || count > fr.killian.djparties.storage.PlaylistStore.MAX_ENTRIES - entries) throw new IllegalArgumentException("Invalid playlist size");
+                entries += count;
+                List<String> ids = new ArrayList<>();
+                for (int j = 0; j < count; j++) ids.add(buf.readUtf(40));
+                playlists.put(name, List.copyOf(ids));
+            }
+            return new LibrarySync(usb, tracks, cues, maxTracks, maxMinutes, playlists);
         }
     }
 
@@ -245,14 +312,16 @@ public final class Packets {
         }
     }
 
-    public record WaveData(String trackId, byte[] peaks) {
+    public record WaveData(String trackId, byte[] peaks, byte[] bands) {
+        public WaveData(String trackId,byte[] peaks){this(trackId,peaks,new byte[0]);}
         void encode(FriendlyByteBuf buf) {
             buf.writeUtf(trackId, 40);
             buf.writeByteArray(peaks);
+            buf.writeByteArray(bands);
         }
 
         static WaveData decode(FriendlyByteBuf buf) {
-            return new WaveData(buf.readUtf(40), buf.readByteArray(8192));
+            return new WaveData(buf.readUtf(40), buf.readByteArray(8192), buf.readByteArray(20000));
         }
     }
 

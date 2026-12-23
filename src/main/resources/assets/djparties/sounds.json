@@ -1,0 +1,42 @@
+{
+  "stage.smoke": {
+    "sounds": [
+      {
+        "name": "djparties:stage/smoke",
+        "stream": false
+      }
+    ]
+  },
+  "stage.spark": {
+    "sounds": [
+      {
+        "name": "djparties:stage/spark",
+        "stream": false
+      }
+    ]
+  },
+  "stage.water": {
+    "sounds": [
+      {
+        "name": "djparties:stage/water",
+        "stream": false
+      }
+    ]
+  },
+  "stage.flame": {
+    "sounds": [
+      {
+        "name": "djparties:stage/flame",
+        "stream": false
+      }
+    ]
+  },
+  "stage.confetti": {
+    "sounds": [
+      {
+        "name": "djparties:stage/confetti",
+        "stream": false
+      }
+    ]
+  }
+}

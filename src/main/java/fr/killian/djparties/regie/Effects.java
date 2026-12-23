@@ -29,6 +29,7 @@ public final class Effects {
             case SPARK -> 10;
             case WATER -> 10;
             case FLAME -> 8;
+            case CONFETTI -> 12;
             default -> 1;
         };
     }
@@ -56,8 +57,8 @@ public final class Effects {
                     jet(level, ParticleTypes.CLOUD, cx + fx * 0.5, cy + 0.3, cz + fz * 0.5, fx * 0.22 + spread(r, 0.05), 0.05 + r.nextDouble() * 0.03, fz * 0.22 + spread(r, 0.05));
                 }
                 jet(level, ParticleTypes.LARGE_SMOKE, cx + fx * 0.5, cy + 0.3, cz + fz * 0.5, fx * 0.12, 0.04, fz * 0.12);
-                if (tick % 20 == 0) {
-                    sound(level, pos, SoundEvents.FIRE_EXTINGUISH, 0.25F, 1.6F);
+                if (tick % 10 == 0) {
+                    sound(level,pos,fr.killian.djparties.registry.ModSounds.SMOKE.get(),0.45f,1f);
                 }
             }
             case SPARK -> {
@@ -68,7 +69,7 @@ public final class Effects {
                     jet(level, ParticleTypes.FIREWORK, cx + spread(r, 0.08), cy + 0.85, cz + spread(r, 0.08), spread(r, 0.16), 0.28 + r.nextDouble() * 0.2, spread(r, 0.16));
                 }
                 if (tick % 10 == 0) {
-                    sound(level, pos, SoundEvents.FIREWORK_ROCKET_TWINKLE, 0.4F, 1.4F);
+                    sound(level,pos,fr.killian.djparties.registry.ModSounds.SPARK.get(),0.45f,1f);
                 }
             }
             case WATER -> {
@@ -77,7 +78,7 @@ public final class Effects {
                 }
                 jet(level, ParticleTypes.FALLING_WATER, cx + fx * 0.5, cy + 0.45, cz + fz * 0.5, fx * 0.5, 0.3, fz * 0.5);
                 if (tick % 8 == 0) {
-                    sound(level, pos, SoundEvents.WATER_AMBIENT, 0.5F, 1.2F);
+                    sound(level,pos,fr.killian.djparties.registry.ModSounds.WATER.get(),0.55f,1f);
                 }
             }
             case FLAME -> {
@@ -86,7 +87,7 @@ public final class Effects {
                 }
                 jet(level, ParticleTypes.SMOKE, cx + fx * 0.7, cy + 0.5, cz + fz * 0.7, fx * 0.15, 0.06, fz * 0.15);
                 if (tick % 6 == 0) {
-                    sound(level, pos, SoundEvents.FIRE_AMBIENT, 0.7F, 1.0F);
+                    sound(level,pos,fr.killian.djparties.registry.ModSounds.FLAME.get(),0.65f,1f);
                 }
                 if (RegieSettings.flameHurts && tick % 10 == 0) {
                     AABB zone = new AABB(cx + fx * 2.0 - 1.2, cy - 0.2, cz + fz * 2.0 - 1.2, cx + fx * 2.0 + 1.2, cy + 1.8, cz + fz * 2.0 + 1.2);
@@ -109,7 +110,7 @@ public final class Effects {
                     jet(level, new DustParticleOptions(color, 1.3F + r.nextFloat() * 0.5F), cx + fx * 0.4, cy + 0.75, cz + fz * 0.4,
                             fx * 0.2 + spread(r, 0.18), 0.45 + r.nextDouble() * 0.3, fz * 0.2 + spread(r, 0.18));
                 }
-                sound(level, pos, SoundEvents.FIREWORK_ROCKET_BLAST, 0.5F, 1.3F);
+                sound(level,pos,fr.killian.djparties.registry.ModSounds.CONFETTI.get(),0.65f,1f);
             }
             default -> {}
         }

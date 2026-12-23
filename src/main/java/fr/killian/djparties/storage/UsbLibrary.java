@@ -65,6 +65,16 @@ public final class UsbLibrary {
      */
     public synchronized TrackInfo commit(String trackId, String title, long durationMs, double bpm, byte[] wave)
             throws LibraryException {
+        return commit(trackId, title, durationMs, bpm, wave, 0);
+    }
+
+    public synchronized TrackInfo commit(String trackId, String title, long durationMs, double bpm, byte[] wave, long beatOffsetMs)
+            throws LibraryException {
+        return commit(trackId,title,durationMs,bpm,wave,beatOffsetMs,null);
+    }
+
+    public synchronized TrackInfo commit(String trackId, String title, long durationMs, double bpm, byte[] wave, long beatOffsetMs,
+            fr.killian.djparties.download.MusicAnalysis.Result analysis) throws LibraryException {
         Ids.requireId(trackId);
         List<TrackInfo> list = load();
         try {
@@ -79,7 +89,7 @@ public final class UsbLibrary {
                 throw new LibraryException(Reason.TOO_LONG);
             }
             long size = Files.size(staged);
-            if (size > Limits.maxFileBytes()) {
+            if (size > Limits.maxFileBytes() || list.stream().mapToLong(TrackInfo::sizeBytes).sum() + size > fr.killian.djparties.DJConfig.maxUsbMiB * 1048576L) {
                 throw new LibraryException(Reason.TOO_BIG);
             }
             String clean = sanitizeTitle(title);
@@ -87,7 +97,10 @@ public final class UsbLibrary {
             if (wave != null) {
                 Files.write(wavePath(trackId), wave);
             }
-            TrackInfo info = new TrackInfo(trackId, clean, durationMs, bpm, size);
+            String artist=clean.contains(" - ")?clean.substring(0,clean.indexOf(" - ")):"";
+            TrackInfo info = analysis==null ? new TrackInfo(trackId, clean, durationMs, bpm, size, Math.max(0, Math.min(durationMs, beatOffsetMs))) :
+                new TrackInfo(trackId,clean,durationMs,bpm,size,Math.max(0,Math.min(durationMs,beatOffsetMs)),artist,"",analysis.key(),analysis.rmsDb());
+            if(analysis!=null)Files.write(dir.resolve(trackId+".bands"),analysis.bands());
             list.add(info);
             save(list);
             return info;
@@ -113,6 +126,15 @@ public final class UsbLibrary {
         return renamed;
     }
 
+    public synchronized void setGrid(String trackId, double bpm, long offset) throws LibraryException {
+        if (!Double.isFinite(bpm) || bpm < 40 || bpm > 400 || offset < 0) return;
+        List<TrackInfo> list = load();
+        int i = indexOf(list, trackId);
+        TrackInfo track = list.get(i);
+        list.set(i, track.withGrid(bpm, Math.min(track.durationMs(), offset)));
+        save(list);
+    }
+
     public synchronized void delete(String trackId) throws LibraryException {
         List<TrackInfo> list = load();
         int i = indexOf(list, trackId);
@@ -121,6 +143,7 @@ public final class UsbLibrary {
         try {
             Files.deleteIfExists(audioPath(trackId));
             Files.deleteIfExists(wavePath(trackId));
+            Files.deleteIfExists(dir.resolve(trackId+".bands"));
         } catch (IOException e) {
             throw new LibraryException(Reason.IO, e);
         }
@@ -133,6 +156,17 @@ public final class UsbLibrary {
         TrackInfo t = list.remove(from);
         list.add(Math.max(0, Math.min(newIndex, list.size())), t);
         save(list);
+    }
+
+    public synchronized byte[] readBands(String trackId) throws LibraryException {
+        get(trackId);
+        try {Path p=dir.resolve(trackId+".bands");return Files.isRegularFile(p)?Files.readAllBytes(p):new byte[0];}
+        catch(IOException e){throw new LibraryException(Reason.IO,e);}
+    }
+    public synchronized void setMetadata(String id,String artist,String genre) throws LibraryException{
+        List<TrackInfo> list=load();int i=indexOf(list,id);
+        String a=artist.isBlank()?"":sanitizeTitle(artist),g=genre.isBlank()?"":sanitizeTitle(genre);
+        list.set(i,list.get(i).withMetadata(a,g));save(list);
     }
 
     public synchronized byte[] readWave(String trackId) throws LibraryException {

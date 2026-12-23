@@ -6,7 +6,7 @@ package fr.killian.djparties.regie;
  * ALT (lumieres) = un groupe sur deux, en alternance a chaque temps ; STROBE (lumieres) = clignotement rapide.
  */
 public enum Mode {
-    OFF, ON, BEAT, BAR, ALT, STROBE;
+    OFF, ON, BEAT, BAR, ALT, STROBE, BASS, MID, HIGH;
 
     public static final Mode[] FOR_EFFECTS = {OFF, ON, BEAT, BAR};
     public static final Mode[] FOR_LIGHTS = {OFF, ON, BEAT, ALT, STROBE};
@@ -25,6 +25,6 @@ public enum Mode {
     }
 
     public boolean needsBeat() {
-        return this == BEAT || this == BAR || this == ALT;
+        return this == BEAT || this == BAR || this == ALT || this == BASS || this == MID || this == HIGH;
     }
 }

@@ -40,7 +40,15 @@ _images = {}
 
 def shot(name, scenario, file, crop=None, width=1600, quality=86):
     """Convertit une capture en JPG dans wiki/img et memorise sa taille utile (apres recadrage)."""
-    im = Image.open(SHOTS / scenario / f"{file}.png").convert("RGB")
+    source = SHOTS / scenario / f"{file}.png"
+    if not source.exists():
+        # Checked-in actual game screenshots remain usable in a clean checkout.
+        saved = IMG / f"{name}.jpg"
+        if not saved.exists():
+            raise FileNotFoundError(f"Missing capture {source} and fallback {saved}")
+        _images[name] = crop or (0, 0, 1920, 1080)
+        return name
+    im = Image.open(source).convert("RGB")
     if crop:
         im = im.crop(crop)
     else:
@@ -54,7 +62,10 @@ def shot(name, scenario, file, crop=None, width=1600, quality=86):
 
 def bbox_crop(scenario, file, pad=0.45):
     """Cadre serre sur l'objet du centre d'une capture 3D (ni herbe, ni ciel)."""
-    im = Image.open(SHOTS / scenario / f"{file}.png").convert("RGB")
+    source = SHOTS / scenario / f"{file}.png"
+    if not source.exists():
+        return None
+    im = Image.open(source).convert("RGB")
     W, H = im.size
     px = im.load()
     xs, ys = [], []
@@ -97,7 +108,7 @@ FR = {"iron_ingot": "Lingot de fer", "redstone": "Redstone", "comparator": "Comp
       "furnace": "Four", "flint": "Silex", "gunpowder": "Poudre à canon", "dispenser": "Distributeur", "water_bucket": "Seau d'eau",
       "fire_charge": "Boule de feu", "paper": "Papier", "redstone_lamp": "Lampe de redstone", "amethyst_shard": "Éclat d'améthyste",
       "quartz_block": "Bloc de quartz", "glass_pane": "Vitre", "gold_nugget": "Pépite d'or", "quartz": "Quartz", "diamond": "Diamant",
-      "note_block": "Bloc musical", "jukebox": "Jukebox"}
+      "note_block": "Bloc musical", "jukebox": "Jukebox", "black_wool": "Laine noire", "iron_block": "Bloc de fer", "copper_ingot": "Lingot de cuivre", "gold_ingot": "Lingot d’or", "emerald": "Émeraude", "glowstone": "Pierre lumineuse"}
 
 
 def recipe(rid, result_name, result_img=None, result_icon=None):
@@ -130,7 +141,7 @@ def recipe(rid, result_name, result_img=None, result_icon=None):
 
 
 # ---------------------------------------------------------------------------------------------- pages
-NAV = [("index", "Accueil"), ("ajouter-un-son", "Ajouter un son"), ("platine", "Mixer"), ("regie", "La régie"),
+NAV = [("index", "Accueil"), ("debuter", "Débutants"), ("ajouter-un-son", "Ajouter un son"), ("platine", "Mixer"), ("sonorisation", "Sonorisation"), ("regie", "La régie"), ("show", "Programmer un show"),
        ("machines", "Machines"), ("lumieres", "Lumières"), ("serveur", "Pour l'hôte")]
 
 
@@ -138,11 +149,10 @@ def page(slug, title, body, art=True):
     nav = "".join(f'<a href="{s}.html"{" class=on" if s == slug else ""}>{t}</a>' for s, t in NAV)
     return f'''<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{e(title)} · DJParties</title>
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@600;700&display=swap">
 <link rel="stylesheet" href="style.css"></head><body>
 <header class="bar"><a href="index.html" class="logo">DJParties · Wiki</a><nav class="nav" aria-label="Chapitres">{nav}</nav></header>
 <main class="w{' art' if art else ''}">{body}</main>
-<footer class="pied">DJParties pour Minecraft 1.20.1 (Forge). Les lumières viennent de Simply Light (licence MIT). Toutes les images sont des captures du jeu.</footer>
+<footer class="pied">DJParties Pro 0.2.0 pour Minecraft 1.20.1 (Forge, protocole 3). Les lumières viennent de Simply Light (licence MIT). Toutes les images sont des captures du jeu.</footer>
 </body></html>'''
 
 
@@ -183,16 +193,16 @@ def build():
     for icon in ("usb_stick", "link_remote"):   # icones du mod (16 x 16), copiees pour que le wiki soit autonome
         shutil.copyfile(ROOT / f"src/main/resources/assets/djparties/textures/item/{icon}.png", IMG / "objets" / f"{icon}.png")
     # ---- images (captures reelles) ----
-    shot("c-biblio", "computer", "computer_1_library")
+    shot("c-biblio", "preview", "preview_1_choisi")
     shot("t-console", "stage", "stage_3_console_en_marche", crop=(0, 100, 1120, 560))
     shot("t-deck", "dj", "dj_3_deux_pistes", crop=(0, 90, 1000, 760))
-    shot("c-reperes", "computer", "computer_3_cue")
+    shot("c-reperes", "preview", "preview_3_pause")
     shot("c-progress", "computer", "computer_4_progress", crop=(1120, 100, 1900, 420))
     shot("c-ecoute", "preview", "preview_2_ecoute", crop=(30, 806, 1890, 1062))
     shot("c-ajoute", "computer", "computer_5_added", crop=(1120, 100, 1900, 420))
     shot("d-platine", "dj", "dj_3_deux_pistes")
     shot("d-transition", "dj", "dj_4_transition")
-    shot("d-boucle", "dj", "dj_5_boucle", crop=(0, 90, 700, 760))
+    shot("d-boucle", "dj", "dj_5_boucle", crop=(1220, 90, 1900, 760))
     shot("d-mixeur", "dj", "dj_3_deux_pistes", crop=(690, 90, 1250, 780))
     shot("o-platine", "turntable", "turntable_dj", crop=bbox_crop("turntable", "turntable_dj", 0.5), width=900)
     shot("o-ordi", "turntable", "turntable_ordinateurs", crop=bbox_crop("turntable", "turntable_ordinateurs", 0.6), width=900)
@@ -203,6 +213,7 @@ def build():
     shot("g-urgence", "stage", "stage_4_arret_urgence")
     shot("g-liste", "stage", "stage_3_console_en_marche", crop=(1130, 100, 1890, 690))
     shot("g-scenes", "stage", "stage_5_scene_rappelee", crop=(30, 880, 1110, 1040))
+    shot("g-show", "stage", "stage_show_timeline")
     shot("g-acces", "stage", "stage_3_console_en_marche", crop=(1130, 850, 1890, 1030))
     shot("s-scene", "stage", "stage_6b_scene_large")
     shot("s-machines", "stage", "stage_7b_machines")
@@ -220,19 +231,21 @@ def build():
     pages = {}
 
     # ================================================================== ACCUEIL
-    cartes = [("ajouter-un-son", "c-biblio", "Ajouter un son", "Clé USB › Ordinateur › Lien"),
+    cartes = [("debuter", "d-platine", "Je débute de zéro", "Premier mix › Première régie › Premier show"),
+              ("sonorisation", "s-scene", "Installer la sono", "Enceintes › Zones › Vérifier le son"),
+              ("ajouter-un-son", "c-biblio", "Ajouter un son", "Clé USB › Ordinateur › Lien"),
               ("platine", "d-platine", "Mixer sur la platine", "Deux pistes › Crossfader › Tout le monde entend"),
               ("regie", "r-console", "Monter ma régie", "Console › Télécommande › Appareils liés"),
               ("lumieres", "l-rangee", "Éclairer la fête", "Lampes › Groupes › Sur le tempo")]
     veux = "".join(f'<a class="act" href="{s}.html"><div class="img">{src_img(i, t)}</div><div class="bas"><strong>{t}</strong><span class="suite">{sub}</span></div></a>'
                    for s, i, t, sub in cartes)
     tuiles = [("machines", "s-machines", "Machines", "fumée, spark, eau, feu, confettis"),
-              ("regie", "t-console", "La console", "8 groupes, 4 scènes, arrêt d'urgence"),
+              ("regie", "t-console", "La console", "8 groupes, 16 scènes, arrêt d'urgence"),
               ("serveur", "c-progress", "Pour l'hôte", "config, relais, dépannage")]
     chap = "".join(f'<a class="tuile" href="{s}.html">{src_img(i, t)}<span>{t}<small>{sub}</small></span></a>' for s, i, t, sub in tuiles)
     vu = "".join(f'<a class="tuile" href="{s}.html">{src_img(i, t)}<span>{t}</span></a>' for s, i, t in
                  (("machines", "s-scene", "Une scène en marche"), ("lumieres", "s-sol", "Le sol lumineux"), ("platine", "t-deck", "Une transition")))
-    pages["index"] = ("Accueil", f'''<div class="sec"><h1>Qu'est-ce que tu veux faire ?</h1>
+    pages["index"] = ("Accueil", f'''<div class="sec"><h1>DJParties Pro 0.2.0</h1>
 <p class="chapeau">DJParties : tu ajoutes tes sons, tu les mixes à la platine, et tu pilotes machines et lumières depuis une console. Tout le monde à portée entend.</p>
 <div class="veux">{veux}</div></div>
 <div class="sec"><h2>Pour aller plus loin</h2><div class="chap">{chap}</div></div>
@@ -244,13 +257,8 @@ def build():
     # ================================================================== AJOUTER UN SON
     corps = head('<a href="index.html">Accueil</a> › Ajouter un son', "Ajouter un son", "Tu colles un lien, le serveur télécharge l’audio et le range sur ta clé USB. La clé fait le lien entre ordinateur et platine.")
     corps += chips(("Fabrique", "établi"), ("Pose", "un ordinateur"), ("Utilise", "tout joueur avec la clé"), ("Limite", "30 sons, 5 min (réglable)"))
-    corps += hero("c-biblio", "Écran de l'ordinateur : la bibliothèque de la clé", [(1158, 32), (30, 216), (1090, 216), (1590, 248), (1856, 224), (1556, 32)],
-                  ["La clé : son numéro, et le nombre de sons rangés sur le maximum autorisé.",
-                   "Tes sons, dans l'ordre. Durée et tempo (BPM) sont calculés pour toi.",
-                   "Les boutons d'un son : monter, descendre, renommer (Aa), supprimer (✕, il faut cliquer deux fois).",
-                   "Le lien à coller : YouTube, SoundCloud, Bandcamp, Vimeo…",
-                   "Le bouton qui lance le téléchargement.",
-                   "Rend la clé. Elle garde tous tes sons."], small=True)
+    corps += hero("c-biblio", "Bibliothèque de l’ordinateur Pro 0.2.0", [(1370,32),(160,215),(465,135),(1020,220),(1580,245),(1800,495),(1450,730),(1500,775),(1700,840),(212,1015)],
+                  ["Clé USB et nombre de pistes ; le bouton à droite éjecte la clé.", "Liste des morceaux : sélectionner un son pour afficher sa fiche.", "Search, ordre, filtre de playlist.", "Monter, descendre, renommer et supprimer.", "Ajouter un lien autorisé, ou import local par un opérateur.", "META : artiste et genre.", "Beatgrid, BPM ajustable, tonalité estimée et RMS ; FIRST BEAT après sélection.", "Nom de playlist, + LIST ou - LIST.", "Écouter : pré-écoute privée.", "Huit repères enregistrés : SET pose, X efface."], small=True)
     corps += frise([("o-ordi", "Fabriquer"), ("c-biblio", "Insérer la clé"), ("c-progress", "Ajouter un lien"), ("c-reperes", "Poser des repères")])
     corps += etape(1, "Fabriquer", '<div class="row">'
                    + recipe("usb_stick", "Clé USB", result_icon="img/objets/usb_stick.png")
@@ -261,20 +269,15 @@ def build():
     corps += etape(3, "Ajouter un lien", '<div class="row"><div class="card"><p class="texte">Colle le lien, clique <b>Ajouter</b>. L’écran suit le travail du serveur, étape par étape, avec une barre de progression :</p>'
                    '<p class="texte">' + " · ".join(e(L(k).rstrip(".")) for k in ("djparties.stage.checking", "djparties.stage.downloading", "djparties.stage.converting", "djparties.stage.analyzing", "djparties.stage.done"))
                    + '.</p><p class="note">Un seul téléchargement à la fois, par joueur. Seul l’audio est gardé.</p></div>'
-                   + '</div><div class="row">' + figure("c-progress", "Barre de progression du téléchargement", "Conversion en cours : l’étape, le pourcentage et la barre avancent avec le serveur.")
-                   + figure("c-ajoute", "Son ajouté", "Terminé : « Son ajouté ! », la barre est pleine et le son apparaît en fin de liste.") + '</div>')
-    corps += etape(4, "Poser des repères", '<p class="texte">Un repère est un point du morceau (le drop, le refrain) où tu pourras sauter d’un clic à la platine. Il y en a quatre par son. Ils sont à toi : ce que tu poses ne change rien pour les autres joueurs.</p>'
-                   + hero("c-reperes", "Forme d'onde avec trois repères posés", [(700, 872), (292, 985), (46, 1010), (40, 288), (1866, 838)],
-                          ["Clique sur la forme d’onde pour viser un point précis.",
-                           "« Poser ici » envoie le point visé sur le repère 1, 2, 3 ou 4.",
-                           "Le repère posé, avec son temps. Il se retrouve en couleur sur la platine.",
-                           "Le son choisi dans la liste : ses repères s’affichent en bas.",
-                           "« Écouter » : joue le son à partir du point visé (ou du début). Voir plus bas."], small=True)
+                   + '</div><div class="row">' + figure("c-progress", "Barre de progression du téléchargement", "Capture historique : la barre avance avec le serveur pendant la conversion.")
+                   + figure("c-ajoute", "Son ajouté", "Capture historique : « Son ajouté ! », le son apparaît dans la bibliothèque.") + '</div>')
+    corps += etape(4, "Poser des repères", '<p class="texte">Un repère est un point du morceau (le drop, le refrain) où tu pourras sauter d’un clic à la platine. Il y en a huit par son. Ils sont à toi : ce que tu poses ne change rien pour les autres joueurs.</p>'
+                   + figure("c-reperes", "Forme d’onde et huit repères 0.2.0", "Vraie capture de la version 0.2.0. Sélectionne un morceau, clique sur la forme d’onde et sur SET à côté du repère souhaité. Le repère 1 a été déplacé sur la position écoutée.")
                    + '<div class="sec">' + figure("c-ecoute", "Écoute d'un son sur l'ordinateur", "Pendant l’écoute, la ligne ambre avance avec le son ; la ligne blanche reste là où tu as visé.")
                    + '</div><div class="card"><h3>Écouter pour choisir</h3><ul class="legende">'
                    '<li><span class="n">▶</span><span><b>Écouter</b> (ou <kbd>Espace</kbd>) joue le son à partir du point visé, sinon du début. Le son sort chez toi seulement, au volume « Jukebox / blocs musicaux » du jeu. La première fois, il faut un instant : le bouton affiche « Chargement… ».</span></li>'
                    '<li><span class="n">↔</span><span>Clique sur la forme d’onde pendant l’écoute : le son saute à cet endroit.</span></li>'
-                   '<li><span class="n">1</span><span>« Poser ici » (ou les touches <kbd>1</kbd> à <kbd>4</kbd>) pose le repère <b>sur ce que tu entends à l’instant</b>, sans arrêter le son.</span></li>'
+                   '<li><span class="n">1</span><span>« SET » (ou les touches <kbd>1</kbd> à <kbd>8</kbd>) pose le repère <b>sur ce que tu entends à l’instant</b>, sans arrêter le son.</span></li>'
                    '<li><span class="n">❚❚</span><span><b>Pause</b> : le point visé reste là où tu t’es arrêté.</span></li></ul></div>')
     corps += bloque([(L("djparties.error.tool_missing"), "Le serveur n’a pas ffmpeg ou son relais de téléchargement ne répond pas. C’est l’hôte qui règle ça : voir <a href='serveur.html'>Pour l’hôte</a>."),
                      (L("djparties.error.download_failed"), "Le site a refusé, ou le lien n’est pas une vidéo ou une piste. Essaie un autre lien ; si tout échoue, préviens l’hôte."),
@@ -290,26 +293,26 @@ def build():
     # ================================================================== PLATINE
     corps = head('<a href="index.html">Accueil</a> › Mixer', "Mixer sur la platine", "Deux pistes, un crossfader, des effets. Les joueurs à portée entendent ton mix, calculé chez chacun d’eux.")
     corps += chips(("Fabrique", "établi"), ("Pose", "2 blocs"), ("Utilise", "un DJ à la fois"), ("Entendu", "4 à 64 blocs"))
-    corps += hero("d-platine", "Écran de la platine : deux pistes et la table de mixage", [(950, 56), (176, 346), (368, 440), (616, 380), (770, 230), (960, 734), (120, 936)],
+    corps += hero("d-platine", "Écran de la platine : deux pistes et la table de mixage", [(700, 55), (105, 395), (360, 512), (655, 520), (780, 230), (960, 734), (120, 936)],
                   ["La portée du son (4 à 64 blocs, 24 par défaut). Plein volume à moins de 3 blocs, puis le son baisse jusqu’à la limite.",
                    "Lecture / pause. La barre d’espace fait pareil pour la piste du côté du crossfader.",
                    "Le plateau : glisse dessus pour « scratcher », comme sur un vrai disque.",
-                   "Le fader de tempo : ±16 %. SYNC règle le tempo sur l’autre piste ; BOUCLE répète 1, 2, 4 ou 8 temps.",
+                   "Le fader de tempo : ±16 %. SYNC règle le tempo ; avec Q ON et la piste de référence en lecture, il cale aussi la phase si le tempo est compatible. Boucle : 1 à 32 temps.",
                    "Égaliseur (aigus, médiums, graves), filtre, écho, réverb et flanger, voie par voie.",
-                   "Le crossfader passe d’une piste à l’autre. AUTO-MIX le fait seul en 8 secondes.",
+                   "Le crossfader passe d’une piste à l’autre. MIX fait un fondu ponctuel de 8 secondes ; SET AUTO joue une liste entière.",
                    "Ta bibliothèque : « Piste A » ou « Piste B » charge un son (ou glisse-le sur une platine)."], small=True)
     corps += frise([("o-platine", "Poser et insérer"), ("d-platine", "Charger"), ("d-boucle", "Jouer"), ("d-mixeur", "Mixer")])
     corps += etape(1, "Fabriquer et poser", recipe("turntable", "Platine de DJ", result_img="o-platine") +
                    '<p class="texte">Elle fait <b>deux blocs</b> côte à côte : le deuxième apparaît à ta droite. Casser l’un retire l’autre. Comme pour l’ordinateur, <b>clic droit avec la clé</b> pour l’insérer, puis clic droit pour ouvrir l’écran.</p>'
                    f'<p class="note">Un seul DJ par platine : un deuxième joueur lit « {e(L("djparties.turntable.busy"))} ». Les sons ne se posent pas ici : ajoute-les d’abord depuis <a href="ajouter-un-son.html">l’ordinateur</a>.</p>')
     corps += etape(2, "Charger deux pistes", '<p class="texte">En bas, ta bibliothèque. Clique <b>Piste A</b> ou <b>Piste B</b> sous un son, ou glisse la carte du son sur une platine. Le chargement prend un instant.</p>')
-    corps += etape(3, "Jouer, boucler, sauter", '<div class="row">' + figure("d-boucle", "Une piste avec ses repères et sa boucle", "Les quatre boutons colorés sous le plateau sautent aux repères posés sur l’ordinateur. BOUCLE répète 1, 2, 4 ou 8 temps.")
+    corps += etape(3, "Jouer, boucler, sauter", '<div class="row">' + figure("d-boucle", "Une piste avec ses repères et sa boucle", "Huit pads sous chaque plateau, ici en mode HOT CUE. BOUCLE répète 1, 2, 4, 8, 16 ou 32 temps.")
                    + '<div class="card"><h3>Les gestes</h3><ul class="legende"><li><span class="n">▶</span><span>Lecture : le gros bouton, ou <kbd>Espace</kbd>.</span></li>'
-                   '<li><span class="n">1</span><span>Repères 1 à 4 : un clic saute au point posé.</span></li>'
-                   '<li><span class="n">↻</span><span>Boucle : 1, 2, 4 ou 8 temps ; « Sortir » la quitte.</span></li>'
-                   '<li><span class="n">⇄</span><span>SYNC cale le tempo de cette piste sur l’autre. Le tempo seul : les temps ne sont pas alignés, au DJ de les caler au plateau.</span></li></ul></div></div>')
+                   '<li><span class="n">1</span><span>Repères 1 à 8 : un clic saute au point posé en mode HOT CUE.</span></li>'
+                   '<li><span class="n">↻</span><span>Boucle : 1, 2, 4, 8, 16 ou 32 temps ; reclique la longueur active pour quitter.</span></li>'
+                   '<li><span class="n">⇄</span><span>SYNC cale le tempo ; avec Q ON, référence en lecture et tempo compatible, il cale la phase. Une grille incorrecte nécessite une correction du premier temps.</span></li></ul></div></div>')
     corps += etape(4, "Mixer", '<div class="row">' + figure("d-mixeur", "La table de mixage", "Une voie par piste : égaliseur, filtre, effets, fader de voie et vu-mètre.")
-                   + '<div class="card"><h3>CASQUE : écouter sans que les autres entendent</h3><p class="texte">Le bouton <b>CASQUE</b>, en haut de chaque voie, te fait entendre cette voie seule, après égaliseur et effets, sans crossfader ni distance. Les auditeurs n’entendent rien de différent. Il se relâche quand tu fermes l’écran.</p>'
+                   + '<div class="card"><h3>CASQUE : écouter sans que les autres entendent</h3><p class="texte">Le bouton <b>CASQUE</b>, en haut de chaque voie, te fait entendre cette voie seule, en pré-écoute avant le fader de voie ; HP règle son niveau et CUE/MIX dose écoute privée et mix principal. Les auditeurs n’entendent rien de différent. Il se relâche quand tu fermes l’écran.</p>'
                    '<p class="texte">Le volume suit le réglage <b>Jukebox / blocs musicaux</b> du jeu de chacun.</p></div></div>'
                    + figure("d-transition", "Le crossfader au milieu d'une transition", "Une transition : le crossfader est entre A et B, les deux pistes s’entendent."))
     corps += staff("Pour comprendre : qui entend quoi", '<p class="texte">Le serveur n’envoie pas de son : il envoie tes <b>réglages</b> (pistes, positions, crossfader…). Chaque joueur à portée refait le mix sur son ordinateur, et télécharge les sons qui lui manquent la première fois qu’il s’approche. Deux platines au plus s’entendent en même temps chez un joueur.</p>'
@@ -328,7 +331,7 @@ def build():
                    "ARRÊT D’URGENCE : coupe et verrouille tous les effets d’un clic. Le bouton devient REPRENDRE.",
                    "Un effet par carte : OFF, ON, TEMPS (à chaque temps) ou MESURE (tous les 4 temps).",
                    "Huit groupes de lumières. Chaque groupe a son mode : OFF, ON, TEMPS, ALTERNÉ ou STROBO.",
-                   "Quatre scènes : « Mémoriser » garde l’état des groupes et des effets, « Rappeler » le remet.",
+                   "Seize scènes, 4 par page : « Mémoriser » garde les groupes, effets et styles ; « Rappeler » les remet. SHOW ouvre la timeline.",
                    "Les appareils liés, avec leur position, un bouton Essai et ✕ pour délier.",
                    "Le journal : qui a changé quoi. Chaque opérateur y est nommé.",
                    "Le propriétaire, et les invités autorisés à piloter."], small=True)
@@ -341,7 +344,7 @@ def build():
                    + '<div class="card"><p class="texte">La console fait <b>deux blocs</b> : écran et clavier, puis le contrôleur à ta droite. <b>Celui qui la pose en est le propriétaire.</b> Casser l’une des deux moitiés retire l’autre, et la régie avec ses liaisons.</p>'
                    '<p class="texte">Clic droit à main nue : l’écran de la régie s’ouvre.</p>'
                    '<p class="note">Un opérateur du serveur (niveau 2) gère toutes les régies.</p></div></div>')
-    corps += etape(3, "Lier les appareils", '<p class="texte">Prends la <b>télécommande de liaison</b>. Clic droit sur la <b>console</b> : elle retient cette régie (elle brille). Puis clic droit sur chaque <b>machine, lumière, rack ou platine</b> : l’appareil est lié. Un second clic le délie.</p>'
+    corps += etape(3, "Lier les appareils", '<p class="texte">Prends la <b>télécommande de liaison</b>. Clic droit sur la <b>console</b> : elle retient cette régie (elle brille). Puis clic droit sur chaque <b>machine, lumière, rack, platine ou enceinte</b> : l’appareil est lié. Un second clic le délie.</p>'
                    '<div class="row">' + figure("g-liste", "La liste des appareils liés", "Chaque ligne : le nom (clique pour le changer), la position, Essai, et ✕ (clique deux fois).")
                    + '<div class="card"><h3>Ce qu’il faut savoir</h3><ul class="legende">'
                    '<li><span class="n">64</span><span>La console joint ce qui est à 64 blocs (réglable). Au-delà, pose un <b>rack</b> à portée de la console : il relaie jusqu’à 128 blocs de lui.</span></li>'
@@ -350,13 +353,13 @@ def build():
     corps += etape(4, "Piloter, à plusieurs", '<p class="texte">Tout ce que fait un opérateur apparaît chez les autres en une fraction de seconde : le serveur décide, puis envoie l’état à chaque console ouverte. Pas besoin de rouvrir l’écran.</p>'
                    '<div class="etats"><div class="etat ok">' + src_img("g-marche", "Effets en marche") + '<div><b>En marche</b><span class="mu">Effets allumés, lumières en cadence, tempo affiché.</span></div></div>'
                    '<div class="etat ko">' + src_img("g-urgence", "Arrêt d'urgence") + '<div><b>Arrêt d’urgence</b><span class="mu">Tous les effets sont éteints et grisés jusqu’à REPRENDRE.</span></div></div></div>'
-                   '<div class="row">' + figure("g-scenes", "Les quatre scènes", "Mémoriser avant le drop, rappeler d’un clic.")
+                   '<div class="row">' + figure("g-scenes", "Quatre des seize scènes", "Mémoriser avant le drop, rappeler d’un clic.")
                    + figure("g-acces", "Propriétaire et invités", "Invite un joueur connecté par son pseudo, ou ouvre à tous.") + '</div>')
     corps += staff("Pour le staff : droits et sécurité", '<p class="texte"><b>Qui peut quoi.</b> Le propriétaire (ou un opérateur du serveur) gère : invitations, accès libre, nom. Un invité, ou n’importe qui si l’accès est libre, pilote effets, groupes, scènes, arrêt d’urgence et liaisons.</p>'
                    '<p class="texte"><b>Après un redémarrage</b>, les effets repartent éteints et l’arrêt d’urgence est levé : rien ne se déclenche seul. Les liaisons, les modes des lumières et les scènes sont gardés.</p>'
                    '<p class="texte"><b>Limites réglables</b> : portée, portée d’un rack, nombre d’appareils (64) et durée maximale d’un effet laissé en ON (120 s) : voir <a href="serveur.html">Pour l’hôte</a>.</p>')
     corps += bloque([("Hors de portée (… blocs de la console, ou d'un rack lui-même à portée)", "L’appareil est trop loin. Rapproche-le de la console, ou pose un rack entre les deux."),
-                     ("Ce bloc ne se lie pas à une régie", "Seuls machines, lumières, rack et platine se lient."),
+                     ("Ce bloc ne se lie pas à une régie", "Seuls machines, lumières, rack, platine et enceintes se lient."),
                      ("Vous n'avez pas accès à cette régie", "Demande au propriétaire de t’inviter, ou d’ouvrir l’accès à tous."),
                      ("Clic droit sur une console pour lier la télécommande", "La télécommande ne sait pas encore quelle régie : clique d’abord la console avec."),
                      ("Cette régie n'existe plus", "La console a été cassée : lie la télécommande à la nouvelle.")])
@@ -390,12 +393,12 @@ def build():
                    '<ul class="legende"><li><span class="n">⚡</span><span>Une lampe normale <b>s’allume avec la redstone</b>.</span></li>'
                    '<li><span class="n">↺</span><span>Sa version « Inverted » est allumée au départ et <b>s’éteint avec la redstone</b>.</span></li>'
                    '<li><span class="n">16</span><span>Seize couleurs pour les blocs pleins.</span></li></ul></div>' + figure("l-rangee3", "Blocs colorés allumés et éteints", "Les blocs de couleur, allumés et éteints.") + '</div>')
-    corps += etape(2, "Les lumières de scène", '<p class="texte">Quatre blocs en plus, pensés pour la piste de danse. Tous s’allument <b>à la main (clic droit)</b> ou depuis la console.</p>'
+    corps += etape(2, "Les lumières de scène", '<p class="texte">Six blocs de scène : stroboscope, projecteur, boule, sol, laser et panneau LED. Tous s’allument <b>à la main (clic droit)</b> ou depuis la console.</p>'
                    '<div class="row">' + figure("s-projo", "Projecteurs de scène aux deux bouts de la scène", "Les projecteurs (aux deux bouts) lancent un faisceau coloré qui balaie la salle.")
                    + figure("s-boule", "Boule à facettes suspendue", "La boule à facettes, suspendue à sa chaîne : elle jette des éclats de lumière autour d’elle.") + '</div>'
                    '<div class="row">' + figure("s-sol", "Sol lumineux", "Le sol lumineux : huit motifs de couleurs. Maj + clic droit passe au motif suivant ; sur le tempo, il change de motif à chaque temps.") + '</div>'
                    '<div class="row">' + recipe("stage_strobe", "Stroboscope") + recipe("stage_spot", "Projecteur de scène") + '</div><div class="row">' + recipe("mirror_ball", "Boule à facettes") + recipe("dance_floor", "Sol lumineux") + '</div>'
-                   '<p class="note">Les faisceaux et les éclats sont dessinés chez chaque joueur : ils ne coûtent rien au serveur. Le stroboscope clignote à pleine puissance : prudence pour les yeux sensibles.</p>')
+                   '<p class="note">Les faisceaux et les éclats sont dessinés chez chaque joueur : ils ne coûtent rien au serveur. Le stroboscope peut clignoter rapidement : prudence pour les yeux sensibles ; l’hôte peut désactiver les flashes rapides.</p>')
     corps += etape(3, "Les piloter depuis la console", '<p class="texte">Avec la <a href="regie.html">télécommande de liaison</a>, lie tes lampes (ou lumières de scène) à la console. Dans la liste des appareils, le bouton <b>Groupe</b> d’une lampe change son groupe (de 1 à 8). Chaque groupe a un mode :</p>'
                    '<div class="card"><table class="table"><tr><th>Mode</th><th>Ce que ça fait</th></tr>'
                    '<tr><td><span class="tag">OFF</span> <span class="tag mode-on">ON</span></td><td>Tout le groupe éteint ou allumé.</td></tr>'
@@ -428,7 +431,7 @@ def build():
                    '<tr><td><code>maxDevices</code></td><td>64</td><td>Appareils liés par régie.</td></tr>'
                    '<tr><td><code>effectMaxSeconds</code></td><td>120</td><td>Durée d’un effet laissé en ON avant l’arrêt automatique.</td></tr>'
                    '<tr><td><code>flameHurts</code></td><td>false</td><td>Le lance-feu enflamme les créatures devant lui. Il ne touche jamais aux blocs.</td></tr></table>'
-                   '<p class="note">Les sections sont <code>[bibliotheque]</code> et <code>[regie]</code>. Les limites de la clé sont envoyées aux joueurs : le compteur « x / 30 » de l’ordinateur suit ton réglage.</p></div>')
+                   '<p class="note">Options supplémentaires : voir les paramètres Pro ci-dessous. Les sections sont <code>[bibliotheque]</code> et <code>[regie]</code>. Les limites de la clé sont envoyées aux joueurs : le compteur « x / 30 » de l’ordinateur suit ton réglage.</p></div>')
     corps += bloque([(L("djparties.error.tool_missing"), "Deux causes. (1) ffmpeg ne se lance pas ou ne peut pas être téléchargé : vérifie l’accès sortant vers github.com et que <code>djparties/tools/</code> est inscriptible. (2) Le relais refuse le jeton ou ne répond pas : regarde la console du serveur."),
                      ("[DJParties] telechargement refuse (…) : …", "La console du serveur donne la vraie cause entre parenthèses et après les deux-points : c’est la première ligne à lire."),
                      ("HTTP Error 403: Forbidden", "YouTube refuse l’adresse du serveur : mets en place un relais, ou <code>cookies.txt</code> / <code>proxy.txt</code>."),
@@ -436,6 +439,8 @@ def build():
     corps += staff("Ce qui n'est pas encore prouvé", '<p class="texte">Le relais et le téléchargement de ffmpeg ont été essayés depuis une machine ordinaire, pas depuis un hébergeur payant précis. La régie a été essayée avec des joueurs simulés (plusieurs opérateurs à la fois), pas avec plusieurs vrais joueurs sur un serveur distant.</p>')
     pages["serveur"] = ("Pour l'hôte", corps, True)
 
+    from wiki_pro import extend_pages
+    extend_pages(pages, globals())
     for slug, (titre, body, art) in pages.items():
         (WIKI / f"{slug}.html").write_text(page(slug, titre, body, art), encoding="utf-8", newline="\n")
     print("pages :", ", ".join(pages), "| images :", len(list(IMG.glob("*.jpg"))))

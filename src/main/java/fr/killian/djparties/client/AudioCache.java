@@ -23,7 +23,8 @@ public final class AudioCache {
     private static final Logger LOGGER = LogUtils.getLogger();
     private static final Pattern ID = Pattern.compile("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");
     private static final long MAX_CACHE_BYTES = 500L * 1024 * 1024;
-    private static final int MAX_CHUNKS = 800;
+    private static final int MAX_CHUNKS = 1024;
+    private static final int MAX_PARTIAL = 12;
 
     private static final Map<String, byte[][]> PARTIAL = new HashMap<>();
     private static final Map<String, Long> REQUESTED = new HashMap<>();
@@ -78,6 +79,10 @@ public final class AudioCache {
                 || chunk.index() < 0 || chunk.index() >= chunk.total()) {
             return;
         }
+        if (!PARTIAL.containsKey(chunk.trackId()) && PARTIAL.size() >= MAX_PARTIAL) {
+            var it = PARTIAL.keySet().iterator();
+            if (it.hasNext()) { String id = it.next(); it.remove(); REQUESTED.remove(id); }
+        }
         byte[][] parts = PARTIAL.computeIfAbsent(chunk.trackId(), k -> new byte[chunk.total()][]);
         if (parts.length != chunk.total()) {
             PARTIAL.remove(chunk.trackId());
@@ -102,6 +107,8 @@ public final class AudioCache {
             }
             Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING);
             version++;
+            // Le plafond de disque vaut aussi pendant une longue session.
+            prune();
         } catch (IOException e) {
             LOGGER.warn("[DJParties] ecriture du cache impossible", e);
         }

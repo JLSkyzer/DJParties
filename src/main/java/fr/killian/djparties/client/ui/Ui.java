@@ -33,7 +33,7 @@ public final class Ui {
     public static final int ACCENT = 0xFF22D3EE;
     public static final int GOOD = 0xFF34D399;
     public static final int BAD = 0xFFF87171;
-    public static final int[] CUE_COLORS = {0xFFF43F5E, 0xFFF59E0B, 0xFF34D399, 0xFF60A5FA};
+    public static final int[] CUE_COLORS = {0xFFF43F5E, 0xFFF59E0B, 0xFF34D399, 0xFF60A5FA, 0xFFA78BFA, 0xFFF472B6, 0xFFFACC15, 0xFF22D3EE};
 
     public static void rect(GuiGraphics g, int x, int y, int w, int h, int color) {
         g.fill(x, y, x + w, y + h, color);

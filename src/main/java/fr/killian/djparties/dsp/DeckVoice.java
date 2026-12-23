@@ -13,11 +13,15 @@ public final class DeckVoice {
     private final Echo echo;
     private final Reverb reverb;
     private final Flanger flanger;
+    private final KeyLock keyLock = new KeyLock();
+    private final BeatFx beatFx;
+    private final SampleBank samples;
 
-    private PcmTrack track;
-    private String loadedId = "";
+    private volatile PcmTrack track;
+    private volatile String loadedId = "";
     /** Position de lecture, en images (frames) de la piste. */
-    private double pos;
+    private volatile double pos;
+    private volatile float clockCorrection = 1f;
     private int seenSerial = Integer.MIN_VALUE;
     private float smoothGain;
     /** Vitesse de lecture courante (images de piste par image de sortie), lissee pour eviter les claquements. */
@@ -33,23 +37,30 @@ public final class DeckVoice {
         echo = new Echo(outRate, 2.0);
         reverb = new Reverb(outRate);
         flanger = new Flanger(outRate);
+        beatFx = new BeatFx(outRate);
+        samples = new SampleBank(outRate);
     }
 
     private record Pending(String id, PcmTrack track) {}
 
-    private volatile Pending pending;
+    private final java.util.concurrent.atomic.AtomicReference<Pending> pending = new java.util.concurrent.atomic.AtomicReference<>();
 
     /** Confie une piste (ou null pour vider la voie) ; le fil du mixeur la prend au debut du bloc suivant. */
     public void queueTrack(String id, PcmTrack t) {
-        pending = new Pending(id, t);
+        pending.set(new Pending(id, t));
     }
 
     /** Pour les tests et le premier chargement : applique tout de suite. */
     public void setTrack(String id, PcmTrack t) {
-        loadedId = id;
         track = t;
         pos = 0;
         seenSerial = Integer.MIN_VALUE;
+        endedFlag = false;
+        keyLock.reset();
+        beatFx.reset();
+        rateInit = false;
+        curRate = 0;
+        loadedId = id;
     }
 
     public String loadedId() {
@@ -58,6 +69,11 @@ public final class DeckVoice {
 
     public boolean hasAudio() {
         return track != null;
+    }
+
+    /** Correction locale, jamais envoyee au serveur. */
+    public void setClockCorrection(float correction) {
+        clockCorrection = Float.isFinite(correction) ? Math.max(0.965f, Math.min(1.035f, correction)) : 1f;
     }
 
     /** Dernier pic de sortie (0..1) : pour les vu-metres. */
@@ -73,7 +89,8 @@ public final class DeckVoice {
     }
 
     public long positionMs() {
-        return track == null ? 0 : (long) (pos * 1000.0 / track.sampleRate);
+        PcmTrack current = track;
+        return current == null ? 0 : (long) (pos * 1000.0 / current.sampleRate);
     }
 
     /** Position courante en images, utile aux tests. */
@@ -88,27 +105,34 @@ public final class DeckVoice {
     public void render(DeckState s, boolean playing, float[] l, float[] r, int n, float bpmForDelay) {
         java.util.Arrays.fill(l, 0, n, 0f);
         java.util.Arrays.fill(r, 0, n, 0f);
-        Pending p = pending;
+        Pending p = pending.getAndSet(null);
         if (p != null) {
-            pending = null;
             setTrack(p.id(), p.track());
         }
-        if (track != null) {
+        // Un changement de piste ne peut jamais jouer les echantillons de la precedente.
+        if (track != null && !loadedId.equals(s.trackId)) {
+            peak = 0;
+            return;
+        }
+        if (track != null && track.frames >= 2) {
             if (s.seekSerial != seenSerial) {
                 seenSerial = s.seekSerial;
+                keyLock.reset();
                 pos = Math.max(0, Math.min(track.frames - 1, s.positionMs * track.sampleRate / 1000.0));
             }
             readInto(s, playing, l, r, n);
         }
+        samples.render(s.sampleSerial,s.samplePad,s.sampleLevel,l,r,n);
         eq.set(s.low, s.mid, s.high);
         eq.process(l, r, n);
         filter.set(s.filter);
         filter.process(l, r, n);
         float beat = bpmForDelay > 40 ? (float) (60.0 / bpmForDelay) : 0.5f;
-        echo.process(l, r, n, (int) (outRate * beat * 0.75), s.echo, 0.45f);
+        echo.process(l, r, n, (int) (outRate * beat * s.echoBeats), s.echo, s.echoFeedback);
         flanger.process(l, r, n, s.flanger);
         reverb.process(l, r, n, s.reverb);
-        float target = s.gain;
+        beatFx.process(l, r, n, s.fxMode, s.fxAmount, beat*s.fxBeats*4);
+        float target = s.trim;
         float step = (target - smoothGain) / Math.max(1, n);
         float pk = 0;
         for (int i = 0; i < n; i++) {
@@ -124,7 +148,9 @@ public final class DeckVoice {
     private void readInto(DeckState s, boolean playing, float[] l, float[] r, int n) {
         double base = (double) track.sampleRate / outRate;
         boolean active = playing || s.scratch;
-        double target = s.scratch ? base * s.scratchRate : playing ? base * s.tempo : 0;
+        boolean stretch = s.keyLock && playing && !s.scratch;
+        if (!stretch) keyLock.reset();
+        double target = s.scratch ? base * s.scratchRate : playing ? base * s.tempo * clockCorrection : 0;
         if (!rateInit) {
             curRate = target;
             rateInit = true;
@@ -134,7 +160,7 @@ public final class DeckVoice {
             return;
         }
         // Constante de temps : 12 ms pour suivre la main ou un changement de tempo, 70 ms pour le frein du vinyle a l'arret.
-        double k = 1 - Math.exp(-1.0 / ((active ? 0.012 : 0.07) * outRate));
+        double k = 1 - Math.exp(-1.0 / ((active ? 0.012 : s.brakeMs/1000.0) * outRate));
         short[] d = track.data;
         double loopStart = s.loopStartMs * track.sampleRate / 1000.0;
         double loopEnd = s.loopEndMs * track.sampleRate / 1000.0;
@@ -144,6 +170,7 @@ public final class DeckVoice {
             curRate += (target - curRate) * k;
             if (looping && pos >= loopEnd) {
                 pos = loopStart + (pos - loopEnd);
+                keyLock.reset();
             }
             if (pos >= last) {
                 endedFlag = true;
@@ -158,8 +185,11 @@ public final class DeckVoice {
             int i0 = (int) pos;
             float f = (float) (pos - i0);
             int kk = i0 * 2;
-            l[i] = (d[kk] * (1 - f) + d[kk + 2] * f) / 32768f;
-            r[i] = (d[kk + 1] * (1 - f) + d[kk + 3] * f) / 32768f;
+            if (stretch) keyLock.sample(track, pos, base, l, r, i);
+            else {
+                l[i] = (d[kk] * (1 - f) + d[kk + 2] * f) / 32768f;
+                r[i] = (d[kk + 1] * (1 - f) + d[kk + 3] * f) / 32768f;
+            }
             pos += curRate;
         }
     }

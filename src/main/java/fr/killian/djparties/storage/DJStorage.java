@@ -20,6 +20,7 @@ public final class DJStorage {
     private static final Map<UUID, UsbLibrary> LIBRARIES = new ConcurrentHashMap<>();
     private static volatile Path root;
     private static volatile CueStore cues;
+    private static volatile PlaylistStore playlists;
 
     @SubscribeEvent
     public static void onServerStarting(ServerStartingEvent event) {
@@ -32,6 +33,7 @@ public final class DJStorage {
         DownloadService.shutdown();
         root = null;
         cues = null;
+        playlists = null;
         LIBRARIES.clear();
     }
 
@@ -39,6 +41,7 @@ public final class DJStorage {
         LIBRARIES.clear();
         root = server.getWorldPath(LevelResource.ROOT).resolve("djparties");
         cues = new CueStore(root.resolve("cues"));
+        playlists = new PlaylistStore(root.resolve("playlists"));
     }
 
     /** Une instance unique par cle : leurs verrous protegent les ecritures concurrentes. */
@@ -58,5 +61,21 @@ public final class DJStorage {
         return c;
     }
 
+    public static PlaylistStore playlists() { return playlists; }
+
+    private static final java.util.concurrent.ExecutorService HISTORY_IO=java.util.concurrent.Executors.newSingleThreadExecutor(r->{Thread t=new Thread(r,"djparties-history");t.setDaemon(true);return t;});
+    /** Journal CSV exportable par l'administrateur du monde. */
+    public static void recordPlay(TrackInfo track,String table,UUID dj){
+        Path current=root;if(current==null)return;
+        String line=java.time.Instant.now()+","+csv(track.title())+","+csv(track.artist())+","+csv(track.id())+","+csv(table)+","+csv(dj==null?"AUTO":dj.toString())+"\n";
+        HISTORY_IO.execute(()->{
+            try{
+                Path p=current.resolve("history.csv");java.nio.file.Files.createDirectories(p.getParent());
+                if(!java.nio.file.Files.exists(p))java.nio.file.Files.writeString(p,"utc,title,artist,id,table,dj\n",java.nio.file.StandardOpenOption.CREATE_NEW);
+                java.nio.file.Files.writeString(p,line,java.nio.file.StandardOpenOption.APPEND);
+            }catch(java.io.IOException e){com.mojang.logging.LogUtils.getLogger().warn("DJParties history write failed",e);}
+        });
+    }
+    private static String csv(String s){if(!s.isEmpty()&&"=+-@".indexOf(s.charAt(0))>=0)s="'"+s;return "\""+s.replace("\"","\"\"")+"\"";}
     private DJStorage() {}
 }

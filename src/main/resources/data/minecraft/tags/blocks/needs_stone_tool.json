@@ -9,6 +9,12 @@
     "djparties:spark_machine",
     "djparties:water_cannon",
     "djparties:flame_thrower",
-    "djparties:confetti_cannon"
+    "djparties:confetti_cannon",
+    "djparties:speaker",
+    "djparties:subwoofer",
+    "djparties:monitor",
+    "djparties:line_array",
+    "djparties:stage_laser",
+    "djparties:led_panel"
   ]
 }

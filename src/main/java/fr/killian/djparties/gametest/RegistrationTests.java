@@ -327,8 +327,8 @@ public final class RegistrationTests {
             return;
         }
         long recipes = server.getRecipeManager().getRecipes().stream().filter(r -> r.getId().getNamespace().equals(DJParties.MOD_ID)).count();
-        if (recipes != 91) {
-            helper.fail("91 recettes attendues (15 du mod + 76 de lumieres), chargees : " + recipes);
+        if (recipes != 97) {
+            helper.fail("97 recettes attendues (21 du mod + 76 de lumieres), chargees : " + recipes);
             return;
         }
         helper.succeed();

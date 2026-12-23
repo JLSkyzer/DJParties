@@ -84,6 +84,31 @@ public final class RegieService {
     }
 
     /** La console joint l'appareil directement, ou par un rack joignable lui-meme par la console. */
+    /** Enceintes associees a la premiere platine joignable de la regie, sans charger de chunks. */
+    public static java.util.List<fr.killian.djparties.dj.SpeakerSpec> speakersFor(ServerLevel level, BlockPos turntable) {
+        String dim = level.dimension().location().toString();
+        for (Network n : RegieData.get(level.getServer()).networks.values()) {
+            Device linked=n.findAt(dim,turntable);
+            if(linked==null||linked.type!=DeviceType.TURNTABLE)continue;
+            Device first=n.devices.stream().filter(d->d.type==DeviceType.TURNTABLE&&d.group==linked.group&&d.dimension.equals(dim)
+                    && reachable(n,dim,d.pos)&&level.hasChunkAt(d.pos)).findFirst().orElse(null);
+            if(first==null||!first.pos.equals(turntable))continue;
+            var result = new java.util.ArrayList<fr.killian.djparties.dj.SpeakerSpec>();
+            for (Device d : n.devices) {
+                if (d.type != DeviceType.SPEAKER || d.group!=first.group || !d.dimension.equals(dim) || !reachable(n, dim, d.pos) || !level.hasChunkAt(d.pos)) continue;
+                BlockState s = level.getBlockState(d.pos);
+                if (s.getBlock() instanceof fr.killian.djparties.block.SpeakerBlock b) {
+                    result.add(new fr.killian.djparties.dj.SpeakerSpec(d.pos.getX(), d.pos.getY(), d.pos.getZ(),
+                        s.getValue(fr.killian.djparties.block.SpeakerBlock.VOLUME) / 4f, b.radius(s),
+                        s.getValue(net.minecraft.world.level.block.HorizontalDirectionalBlock.FACING).get2DDataValue(), b.kind().ordinal()));
+                    if (result.size() >= 64) break;
+                }
+            }
+            return java.util.List.copyOf(result);
+        }
+        return java.util.List.of();
+    }
+
     public static boolean reachable(Network n, String dimension, BlockPos pos) {
         if (!dimension.equals(n.consoleDim)) {
             return false;
@@ -217,11 +242,18 @@ public final class RegieService {
                 n.groupDirty[a] = true;
                 n.note(line(p, "djparties.log.group", Integer.toString(a + 1), m.name()));
             }
+            case SET_STYLE -> {
+                if(a<0||a>=Device.GROUPS)return;
+                n.styles[a]=Network.safeStyle(b);
+                n.groupDirty[a]=true;
+            }
             case EMERGENCY -> {
                 n.emergency = a == 1;
                 if (n.emergency) {
                     java.util.Arrays.fill(n.effects, Mode.OFF);
                     java.util.Arrays.fill(n.pulseUntil, 0);
+                    n.showEnabled=false;
+                    n.timeline.reset();
                 }
                 n.note(line(p, n.emergency ? "djparties.log.stop" : "djparties.log.resume"));
             }
@@ -229,7 +261,7 @@ public final class RegieService {
                 if (a < 0 || a >= Network.SCENES) {
                     return;
                 }
-                n.scenes[a] = new Network.Scene(n.groups.clone(), n.effects.clone());
+                n.scenes[a] = new Network.Scene(n.groups.clone(), n.effects.clone(),n.styles.clone());
                 n.note(line(p, "djparties.log.scene_saved", Integer.toString(a + 1)));
             }
             case SCENE_LOAD -> {
@@ -239,6 +271,7 @@ public final class RegieService {
                 Network.Scene sc = n.scenes[a];
                 for (int i = 0; i < Device.GROUPS; i++) {
                     n.groups[i] = sc.groups()[i];
+                    n.styles[i]=sc.styles()[i];
                     n.groupDirty[i] = true;
                 }
                 for (int i = 0; i < DeviceType.EFFECT_COUNT; i++) {
@@ -247,6 +280,24 @@ public final class RegieService {
                     n.pulseUntil[i] = 0;
                 }
                 n.note(line(p, "djparties.log.scene_loaded", Integer.toString(a + 1)));
+            }
+            case SCENE_NAME -> {
+                if(a<0||a>=Network.SCENES||n.scenes[a]==null) return;
+                n.sceneNames[a]=Device.clean(s);
+            }
+            case SHOW_ADD -> {
+                if(a<0||a>=Network.SCENES||n.scenes[a]==null||n.currentTrack.isBlank()) return;
+                long ms=b<0?n.currentPosition:b;
+                if(!n.timeline.add(new ShowTimeline.Cue(n.currentTrack,ms,a))) return;
+            }
+            case SHOW_REMOVE -> {
+                if(n.currentTrack.isBlank()) return;
+                n.timeline.remove(n.currentTrack,b);
+            }
+            case SHOW_ENABLE -> {
+                n.showEnabled=a==1 && !n.emergency;
+                n.timeline.reset();
+                persist=false;
             }
             case REMOVE_DEVICE -> {
                 Device d = deviceOf(n, s);
@@ -267,7 +318,7 @@ public final class RegieService {
             }
             case SET_DEVICE_GROUP -> {
                 Device d = deviceOf(n, s);
-                if (d == null || d.type != DeviceType.LIGHT || a < 0 || a >= Device.GROUPS) {
+                if (d == null || (d.type != DeviceType.LIGHT && d.type!=DeviceType.SPEAKER && d.type!=DeviceType.TURNTABLE) || a < 0 || a >= Device.GROUPS) {
                     return;
                 }
                 d.group = a;
@@ -418,13 +469,30 @@ public final class RegieService {
         refreshRacks(server, n);
         // temps de la musique
         long beat = -1;
-        if (wantsBeat(n)) {
+        if (wantsBeat(n) || n.showEnabled || viewers(n.id)>0) {
             BeatClock.Reading r = readBeat(server, n);
             if (r != null) {
-                beat = BeatClock.beatIndex(r.positionMs(), r.bpm());
+                beat = fr.killian.djparties.dj.BeatGrid.index(r.positionMs(), r.sourceBpm(), r.beatOffsetMs());
                 n.lastBpm = r.bpm();
+                n.currentTrack=r.track(); n.currentPosition=r.positionMs();
+                if(!n.bandsTrack.equals(r.track())) {
+                    n.bandsTrack=r.track();n.bands=new byte[0];
+                    if(r.usb()!=null)try{
+                        n.bands=fr.killian.djparties.storage.DJStorage.usb(r.usb()).readBands(r.track());
+                    }catch(fr.killian.djparties.storage.LibraryException ignored){}
+                }
+                if (n.showEnabled && !n.emergency) {
+                    int slot=n.timeline.advance(r.track(),r.positionMs());
+                    if (slot>=0 && n.scenes[slot]!=null) {
+                        Network.Scene scene=n.scenes[slot];
+                        for(int i=0;i<Device.GROUPS;i++){ n.groups[i]=scene.groups()[i]; n.styles[i]=scene.styles()[i]; n.groupDirty[i]=true; }
+                        for(int i=0;i<DeviceType.EFFECT_COUNT;i++){ n.effects[i]=scene.effects()[i]; n.effectSince[i]=tick; n.pulseUntil[i]=0; }
+                        n.dirty=true;
+                    }
+                }
             } else {
-                n.lastBpm = 0;
+                n.lastBpm = 0; n.currentTrack=""; n.currentPosition=0;
+                n.timeline.reset();
             }
         }
         if (beat >= 0 && beat != n.lastBeat) {
@@ -473,7 +541,11 @@ public final class RegieService {
                 case ON -> true;
                 case BEAT -> tick < n.flashUntil[g];
                 case ALT -> n.altOn[g];
-                case STROBE -> tick % 4 < 2;
+                case STROBE -> !RegieSettings.allowStrobe || tick % (8-((n.styles[g]>>6)&3)*2) < (4-((n.styles[g]>>6)&3));
+                case BASS, MID, HIGH -> {
+                    int bin=(int)(n.currentPosition/100)*3+(m==Mode.BASS?0:m==Mode.MID?1:2);
+                    yield !n.currentTrack.isBlank() && (bin<n.bands.length ? (n.bands[bin]&255)>128 : tick<n.flashUntil[g]);
+                }
                 default -> false;
             };
             applyGroup(server, n, g, want, m);
@@ -557,6 +629,19 @@ public final class RegieService {
             }
             // un sol lumineux « sur le temps » reste allume et change de motif a chaque temps (il ne clignote pas)
             boolean keepLit = (mode == Mode.BEAT || mode == Mode.ALT) && isFloor(server, d);
+            ServerLevel level = levelOf(server,d.dimension);
+            if(level!=null && level.hasChunkAt(d.pos)){
+                BlockState state=level.getBlockState(d.pos);
+                if(state.getBlock() instanceof fr.killian.djparties.block.StageLightBlock){
+                    int style=n.styles[group];
+                    BlockState next=state.setValue(fr.killian.djparties.block.StageLightBlock.COLOR,style&15)
+                        .setValue(fr.killian.djparties.block.StageLightBlock.INTENSITY,(style>>4)&3)
+                        .setValue(fr.killian.djparties.block.StageLightBlock.SPEED,(style>>6)&3)
+                        .setValue(fr.killian.djparties.block.StageLights.ON,want);
+                    if(next!=state)level.setBlock(d.pos,next,2);
+                    continue;
+                }
+            }
             setLit(server, d, want || keepLit);
         }
     }
@@ -657,7 +742,8 @@ public final class RegieService {
         }
         return new RegieSnapshot(n.id, n.name, n.ownerName, canManage, n.openAccess, n.emergency, n.effects.clone(), n.groups.clone(), views, saved,
                 n.lastBpm, n.beatCount, viewers(n.id), new ArrayList<>(n.log), guests, RegieSettings.linkRange, RegieSettings.rackRange,
-                RegieSettings.maxDevices);
+                RegieSettings.maxDevices, java.util.Arrays.asList(n.sceneNames.clone()), n.showEnabled,
+                n.currentTrack, n.currentPosition, n.timeline.cues().stream().filter(c -> c.track().equals(n.currentTrack)).toList(), n.styles.clone());
     }
 
     private RegieService() {}

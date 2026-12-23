@@ -20,6 +20,7 @@ public final class DeviceKinds {
                 case CONFETTI -> DeviceType.CONFETTI;
             };
         }
+        if (state.getBlock() instanceof fr.killian.djparties.block.SpeakerBlock) return DeviceType.SPEAKER;
         if (state.getBlock() instanceof RegieRackBlock) {
             return DeviceType.RACK;
         }

@@ -12,6 +12,10 @@ public final class MixState {
     public final DeckState b = new DeckState();
     /** Cle USB d'ou viennent les pistes. */
     public UUID usbId;
+    public boolean autoPlay;
+    public int queuedTracks;
+    public String nextTitle="";
+    public java.util.List<SpeakerSpec> speakers = java.util.List.of();
     /** -1 = piste A seule, +1 = piste B seule. */
     public float crossfader = -1f;
     public float master = 0.9f;
@@ -32,6 +36,9 @@ public final class MixState {
         a.copyFrom(o.a);
         b.copyFrom(o.b);
         usbId = o.usbId;
+        autoPlay = o.autoPlay;
+        queuedTracks=o.queuedTracks;nextTitle=o.nextTitle;
+        speakers = java.util.List.copyOf(o.speakers);
         crossfader = o.crossfader;
         master = o.master;
         radius = o.radius;
