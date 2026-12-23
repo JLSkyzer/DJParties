@@ -6,14 +6,15 @@
 Entrees : build/wiki-shots/<scenario>/*.png (vraies captures du jeu, produites par `runClient -Pdemo=<scenario>`),
           src/main/resources/data/djparties/recipes/*.json (les recettes sont LUES, jamais recopiees),
           wiki/img/objets/*.png (icones vanilla, extraites du jar du jeu), wiki/style.css.
-Sortie  : wiki/*.html, wiki/img/*.jpg. Aucun JavaScript : les pages s'ouvrent seules dans un navigateur.
+Sortie : wiki/*.html, wiki/img/*.jpg, index de recherche JS local. Aucun serveur requis.
 Rien n'est invente : chaque image est une capture, chaque recette vient du code, les messages d'erreur viennent de fr_fr.json.
 """
 import html
 import json
 import pathlib
-
+import re
 from PIL import Image
+from wiki_layout import render_page, index_sections, save_search, icon
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SHOTS = ROOT / "build/wiki-shots"
@@ -22,7 +23,9 @@ IMG = WIKI / "img"
 RECIPES = ROOT / "src/main/resources/data/djparties/recipes"
 LANG = json.loads((ROOT / "src/main/resources/assets/djparties/lang/fr_fr.json").read_text(encoding="utf-8"))
 IMG.mkdir(parents=True, exist_ok=True)
-
+VERSION = re.search(r"^mod_version=(.+)$", (ROOT / "gradle.properties").read_text(encoding="utf-8"), re.M).group(1).strip()
+# Keep historical photos labelled until a matching UI capture has actually been verified.
+CAPTURE_VERSION = "0.2.0"
 e = html.escape
 
 
@@ -84,23 +87,55 @@ def bbox_crop(scenario, file, pad=0.45):
     return (X0, Y0, X0 + bw, Y0 + bh)
 
 
+def image_dims(path):
+    with Image.open(WIKI / path) as im:
+        return im.size
+
+
+def img_path(path, alt, cls="", lazy=True):
+    w, h = image_dims(path)
+    return f'<img src="{e(path)}" width="{w}" height="{h}" alt="{e(alt)}"' + (f' class="{e(cls)}"' if cls else '') + (' loading="lazy"' if lazy else '') + ' decoding="async">'
+
+
 def src_img(name, alt, cls=""):
-    return f'<img src="img/{name}.jpg" alt="{e(alt)}"{f" class={cls!r}" if cls else ""}>'
+    return img_path(f"img/{name}.jpg", alt, cls)
+
+
+def zoom(name, alt, pins="", gui=False):
+    path=f"img/{name}.jpg"
+    cls="zoom-link hero" + (" gui" if gui else "")
+    return f'<a class="{cls}" href="{path}" data-zoom aria-label="Agrandir : {e(alt)}">{src_img(name, alt)}{pins}<span class="zoom-tag">{icon("expand")} Agrandir</span></a>'
 
 
 def hero(name, alt, markers, legend, small=False):
-    """Grande image a reperes numerotes (coordonnees dans l'image source), legende dessous."""
+    """Image annotée : coordonnées calculées à partir de la capture d'origine."""
     x0, y0, x1, y1 = _images[name]
-    w, h = x1 - x0, y1 - y0
-    pins = "".join(
-        f'<span class="rep" style="left:{(mx - x0) / w * 100:.2f}%;top:{(my - y0) / h * 100:.2f}%" aria-hidden="true">{i + 1}</span>'
-        for i, (mx, my) in enumerate(markers))
-    items = "".join(f'<li><span class="n">{i + 1}</span><span>{t}</span></li>' for i, t in enumerate(legend))
-    return (f'<div class="sec"><div class="hero{' gui' if small else ''}">{src_img(name, alt)}{pins}</div><ol class="legende">{items}</ol></div>')
+    w, h = x1-x0, y1-y0
+    assert len(markers)==len(legend)
+    assert all(x0<=mx<=x1 and y0<=my<=y1 for mx,my in markers), name
+    pins = "".join(f'<span class="rep" style="left:{(mx-x0)/w*100:.2f}%;top:{(my-y0)/h*100:.2f}%" aria-hidden="true">{i+1}</span>' for i,(mx,my) in enumerate(markers))
+    items = "".join(f'<li><span class="n">{i+1}</span><span>{t}</span></li>' for i,t in enumerate(legend))
+    return f'<div class="annotated">{zoom(name,alt,pins,small)}<ol class="legende">{items}</ol></div>'
 
 
 def figure(name, alt, caption):
-    return f'<figure>{src_img(name, alt)}<figcaption>{caption}</figcaption></figure>'
+    return f'<figure>{zoom(name,alt)}<figcaption>{caption}</figcaption></figure>'
+
+
+def detail(name, scenario, file, fallback, crop, width=1200):
+    """Crop a real source capture; if raw PNG is absent, use versioned full-view JPEG."""
+    source=SHOTS/scenario/f"{file}.png"
+    if source.exists():
+        return shot(name,scenario,file,crop=crop,width=width)
+    with Image.open(IMG/f"{fallback}.jpg") as original:
+        im=original.convert("RGB")
+    sx,sy=im.width/1920,im.height/1080
+    x0,y0,x1,y1=crop
+    im=im.crop(tuple(round(v*(sx if i%2==0 else sy)) for i,v in enumerate(crop)))
+    if im.width>width: im=im.resize((width,round(im.height*width/im.width)),Image.LANCZOS)
+    im.save(IMG/f"{name}.jpg",quality=90,optimize=True)
+    _images[name]=crop
+    return name
 
 
 # ---------------------------------------------------------------------------------------------- recettes
@@ -122,40 +157,25 @@ def recipe(rid, result_name, result_img=None, result_icon=None):
                 cells.append('<div class="case"></div>')
             else:
                 it = key[c]
-                cells.append(f'<div class="case" title="{e(FR[it])}"><img class="px" src="img/objets/{it}.png" alt="{e(FR[it])}"></div>')
+                cells.append(f'<div class="case" title="{e(FR[it])}">{img_path(f"img/objets/{it}.png", FR[it], "px")}</div>')
     used = []
     for k in "".join(rows):
         if k != " " and key[k] not in used:
             used.append(key[k])
-    ingr = "".join(f'<span><img class="px" src="img/objets/{u}.png" alt="">{e(FR[u])}</span>' for u in used)
+    ingr = "".join(f'<span>{img_path(f"img/objets/{u}.png", "", "px")}{e(FR[u])}</span>' for u in used)
     count = data["result"].get("count", 1)
     if result_img:
-        res = f'<img class="r" src="img/{result_img}.jpg" alt="{e(result_name)}">'
+        res = src_img(result_img, result_name, "r")
     elif result_icon:
-        res = f'<img class="r px" style="object-fit:contain;padding:14px" src="{result_icon}" alt="{e(result_name)}">'
+        res = img_path(result_icon, result_name, "r px")
     else:
         res = ""
-    return (f'<div class="card"><h3>La recette</h3><div class="recette"><div class="grille">{"".join(cells)}</div><span class="fleche">→</span>'
+    return (f'<div class="card recette-card"><h3>{e(result_name)} · recette</h3><div class="recette"><div class="grille">{"".join(cells)}</div><span class="fleche">→</span>'
             f'<div class="resultat">{res}<b>{e(result_name)}{f" ×{count}" if count > 1 else ""}</b></div></div>'
             f'<div class="ingr">{ingr}</div><p class="note">Fabrication à l’établi, forme libre dans la grille ci-dessus : les cases doivent être placées comme sur l’image.</p></div>')
 
 
 # ---------------------------------------------------------------------------------------------- pages
-NAV = [("index", "Accueil"), ("debuter", "Débutants"), ("ajouter-un-son", "Ajouter un son"), ("platine", "Mixer"), ("sonorisation", "Sonorisation"), ("regie", "La régie"), ("show", "Programmer un show"),
-       ("machines", "Machines"), ("lumieres", "Lumières"), ("serveur", "Pour l'hôte")]
-
-
-def page(slug, title, body, art=True):
-    nav = "".join(f'<a href="{s}.html"{" class=on" if s == slug else ""}>{t}</a>' for s, t in NAV)
-    return f'''<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>{e(title)} · DJParties</title>
-<link rel="stylesheet" href="style.css"></head><body>
-<header class="bar"><a href="index.html" class="logo">DJParties · Wiki</a><nav class="nav" aria-label="Chapitres">{nav}</nav></header>
-<main class="w{' art' if art else ''}">{body}</main>
-<footer class="pied">DJParties Pro 0.2.0 pour Minecraft 1.20.1 (Forge, protocole 3). Les lumières viennent de Simply Light (licence MIT). Toutes les images sont des captures du jeu.</footer>
-</body></html>'''
-
-
 def chips(*pairs):
     return '<div class="chips">' + "".join(f'<div class="chip"><small>{e(a)}</small><b>{e(b)}</b></div>' for a, b in pairs) + '</div>'
 
@@ -165,8 +185,7 @@ def etape(n, titre, contenu):
 
 
 def frise(items):
-    return '<nav class="frise" aria-label="Les étapes">' + "".join(
-        f'<a href="#e{i + 1}">{src_img(img, t)}<b><i>{i + 1}</i>{e(t)}</b></a>' for i, (img, t) in enumerate(items)) + '</nav>'
+    return '<nav class="frise" aria-label="Les étapes">' + "".join(f'<a href="#e{i+1}"><i>{i+1:02d}</i><b>{e(t)}</b></a>' for i,(_,t) in enumerate(items)) + '</nav>'
 
 
 def bloque(rows):
@@ -185,7 +204,7 @@ def staff(titre, contenu):
 
 def head(ariane, titre, chapeau):
     assert len(chapeau) <= 160, (titre, len(chapeau))
-    return f'<div class="sec"><div class="ariane">{ariane}</div><h1>{e(titre)}</h1><p class="chapeau">{chapeau}</p></div>'
+    return f'<div class="sec chapter-head"><div class="ariane">{ariane}</div><h1>{e(titre)}</h1><p class="chapeau">{chapeau}</p></div>'
 
 
 def build():
@@ -214,6 +233,10 @@ def build():
     shot("g-liste", "stage", "stage_3_console_en_marche", crop=(1130, 100, 1890, 690))
     shot("g-scenes", "stage", "stage_5_scene_rappelee", crop=(30, 880, 1110, 1040))
     shot("g-show", "stage", "stage_show_timeline")
+    detail("d-controls-a", "dj", "dj_3_deux_pistes", "d-platine", (30, 330, 700, 760))
+    detail("d-fader-detail", "dj", "dj_3_deux_pistes", "d-platine", (700, 450, 1220, 770))
+    detail("g-scene-controls", "stage", "stage_5_scene_rappelee", "g-marche", (35, 905, 1115, 1060))
+    detail("g-timeline-detail", "stage", "stage_show_timeline", "g-show", (1140, 105, 1880, 700))
     shot("g-acces", "stage", "stage_3_console_en_marche", crop=(1130, 850, 1890, 1030))
     shot("s-scene", "stage", "stage_6b_scene_large")
     shot("s-machines", "stage", "stage_7b_machines")
@@ -229,30 +252,6 @@ def build():
         shot(f"m-{n}", "regie", f"regie_8_{n}_face", crop=bbox_crop("regie", f"regie_8_{n}_face"), width=900)
 
     pages = {}
-
-    # ================================================================== ACCUEIL
-    cartes = [("debuter", "d-platine", "Je débute de zéro", "Premier mix › Première régie › Premier show"),
-              ("sonorisation", "s-scene", "Installer la sono", "Enceintes › Zones › Vérifier le son"),
-              ("ajouter-un-son", "c-biblio", "Ajouter un son", "Clé USB › Ordinateur › Lien"),
-              ("platine", "d-platine", "Mixer sur la platine", "Deux pistes › Crossfader › Tout le monde entend"),
-              ("regie", "r-console", "Monter ma régie", "Console › Télécommande › Appareils liés"),
-              ("lumieres", "l-rangee", "Éclairer la fête", "Lampes › Groupes › Sur le tempo")]
-    veux = "".join(f'<a class="act" href="{s}.html"><div class="img">{src_img(i, t)}</div><div class="bas"><strong>{t}</strong><span class="suite">{sub}</span></div></a>'
-                   for s, i, t, sub in cartes)
-    tuiles = [("machines", "s-machines", "Machines", "fumée, spark, eau, feu, confettis"),
-              ("regie", "t-console", "La console", "8 groupes, 16 scènes, arrêt d'urgence"),
-              ("serveur", "c-progress", "Pour l'hôte", "config, relais, dépannage")]
-    chap = "".join(f'<a class="tuile" href="{s}.html">{src_img(i, t)}<span>{t}<small>{sub}</small></span></a>' for s, i, t, sub in tuiles)
-    vu = "".join(f'<a class="tuile" href="{s}.html">{src_img(i, t)}<span>{t}</span></a>' for s, i, t in
-                 (("machines", "s-scene", "Une scène en marche"), ("lumieres", "s-sol", "Le sol lumineux"), ("platine", "t-deck", "Une transition")))
-    pages["index"] = ("Accueil", f'''<div class="sec"><h1>DJParties Pro 0.2.0</h1>
-<p class="chapeau">DJParties : tu ajoutes tes sons, tu les mixes à la platine, et tu pilotes machines et lumières depuis une console. Tout le monde à portée entend.</p>
-<div class="veux">{veux}</div></div>
-<div class="sec"><h2>Pour aller plus loin</h2><div class="chap">{chap}</div></div>
-<div class="sec"><h2>Vu en jeu</h2><div class="chap">{vu}</div></div>
-<div class="sec"><h2>Les limites, en un coup d'œil</h2><div class="limites">
-<span>30 sons par clé (réglable)</span><span>5 minutes par son (réglable)</span><span>Portée du son : 4 à 64 blocs</span><span>Régie : 64 blocs, 128 avec un rack</span>
-<span>Un seul DJ par platine</span><span>Machines illimitées, sans dégâts</span></div></div>''', False)
 
     # ================================================================== AJOUTER UN SON
     corps = head('<a href="index.html">Accueil</a> › Ajouter un son', "Ajouter un son", "Tu colles un lien, le serveur télécharge l’audio et le range sur ta clé USB. La clé fait le lien entre ordinateur et platine.")
@@ -419,7 +418,7 @@ def build():
                    '<li><span class="n">3</span><span>Ajoute un premier son depuis l’ordinateur pour tout tester : le serveur télécharge ce dont il a besoin.</span></li></ul>')
     corps += etape(2, "Les outils de téléchargement", '<p class="texte">Le serveur range ses outils dans <code>djparties/tools/</code> (dossier du serveur).</p>'
                    '<div class="row"><div class="card"><h3>ffmpeg</h3><p class="texte">Installé tout seul s’il manque (environ 29 Mo, depuis GitHub). Si tu en déposes un à la main et qu’il ne se lance pas (droit d’exécution perdu, mauvais binaire), le mod le remplace par un bon.</p></div>'
-                   '<div class="card"><h3>yt-dlp</h3><p class="texte">Installé aussi, mais <b>YouTube refuse souvent les adresses d’hébergeur</b> (erreur 403). Trois remèdes : un relais, un fichier <code>cookies.txt</code>, ou un <code>proxy.txt</code>.</p></div></div>')
+                   '<div class="card"><h3>yt-dlp</h3><p class="texte">Installé aussi, mais <b>YouTube refuse souvent les adresses d’hébergeur</b> (erreur 403). Utilise uniquement une source dont tu peux disposer ; privilégie l’import local ou un relais configuré par l’hôte.</p></div></div>')
     corps += etape(3, "Le relais de téléchargement", '<p class="texte">Un hébergeur qui se fait refuser par YouTube peut faire télécharger par un autre ordinateur, chez toi par exemple. Le mod ne parle alors qu’à ce relais.</p>'
                    '<div class="card"><p class="texte">Dépose <code>relay.txt</code> dans <code>djparties/tools/</code> : <b>ligne 1</b>, l’adresse https du relais ; <b>ligne 2</b>, le jeton secret. Rien d’autre n’est à ouvrir côté serveur Minecraft, seulement l’accès sortant vers cette adresse.</p>'
                    '<p class="note">Garde le jeton secret : quiconque le connaît peut utiliser ton relais. Une adresse en http n’est acceptée que pour un essai en local.</p></div>')
@@ -434,15 +433,21 @@ def build():
                    '<p class="note">Options supplémentaires : voir les paramètres Pro ci-dessous. Les sections sont <code>[bibliotheque]</code> et <code>[regie]</code>. Les limites de la clé sont envoyées aux joueurs : le compteur « x / 30 » de l’ordinateur suit ton réglage.</p></div>')
     corps += bloque([(L("djparties.error.tool_missing"), "Deux causes. (1) ffmpeg ne se lance pas ou ne peut pas être téléchargé : vérifie l’accès sortant vers github.com et que <code>djparties/tools/</code> est inscriptible. (2) Le relais refuse le jeton ou ne répond pas : regarde la console du serveur."),
                      ("[DJParties] telechargement refuse (…) : …", "La console du serveur donne la vraie cause entre parenthèses et après les deux-points : c’est la première ligne à lire."),
-                     ("HTTP Error 403: Forbidden", "YouTube refuse l’adresse du serveur : mets en place un relais, ou <code>cookies.txt</code> / <code>proxy.txt</code>."),
+                     ("HTTP Error 403: Forbidden", "Le site refuse la requête. Vérifie ses conditions d’accès ; privilégie un fichier audio autorisé, importé localement."),
                      (L("djparties.error.timeout"), "Le site est lent ou la connexion du serveur faible. Réessaie.")])
     corps += staff("Ce qui n'est pas encore prouvé", '<p class="texte">Le relais et le téléchargement de ffmpeg ont été essayés depuis une machine ordinaire, pas depuis un hébergeur payant précis. La régie a été essayée avec des joueurs simulés (plusieurs opérateurs à la fois), pas avec plusieurs vrais joueurs sur un serveur distant.</p>')
     pages["serveur"] = ("Pour l'hôte", corps, True)
 
     from wiki_pro import extend_pages
+    from wiki_redesign import extend_redesign
     extend_pages(pages, globals())
+    extend_redesign(pages, globals())
+    records=[]
     for slug, (titre, body, art) in pages.items():
-        (WIKI / f"{slug}.html").write_text(page(slug, titre, body, art), encoding="utf-8", newline="\n")
+        document, indexed, sections = render_page(slug, titre, body, art, VERSION, CAPTURE_VERSION)
+        (WIKI / f"{slug}.html").write_text(document, encoding="utf-8", newline="\n")
+        records.extend(index_sections(slug,titre,indexed,sections))
+    save_search(WIKI / "search-index.js", records)
     print("pages :", ", ".join(pages), "| images :", len(list(IMG.glob("*.jpg"))))
 
 
