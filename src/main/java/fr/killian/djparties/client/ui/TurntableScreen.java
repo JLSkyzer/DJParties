@@ -335,11 +335,11 @@ public class TurntableScreen extends AbstractContainerScreen<TurntableMenu> {
     }
 
     private void drawTopBar(GuiGraphics g) {
-        Ui.rect(g, 0, 0, Ui.W, 80, Ui.PANEL);
+        Ui.vgrad(g, 0, 0, Ui.W, 80, 0xFF202C39, ConsoleSkin.BASE);
         Ui.rect(g, 0, 80, Ui.W, 2, Ui.LINE);
         Ui.rect(g, 40, 22, 12, 36, Ui.ACCENT);
-        Ui.text(g, "DJParties", 68, 14, 40, Ui.TEXT);
-        Ui.text(g, t("djparties.dj.subtitle"), 290, 26, 26, Ui.MUTED);
+        Ui.text(g, "DJParties", 68, 9, 40, ConsoleSkin.INK);
+        Ui.text(g, t("djparties.ui.performance") + " / " + t("djparties.dj.subtitle"), 68, 49, 18, ConsoleSkin.MUTED);
         // Portee du son
         Ui.text(g, t("djparties.dj.range"), 640, 12, 22, Ui.MUTED);
         hSlider(g, "radius", 640, 44, 330, (ui.radius - MixState.RADIUS_MIN) / (float) (MixState.RADIUS_MAX - MixState.RADIUS_MIN), Ui.ACCENT,
@@ -368,13 +368,13 @@ public class TurntableScreen extends AbstractContainerScreen<TurntableMenu> {
         DeckVoice voice = session == null ? null : session.core().voice(i);
         boolean ready = voice != null && voice.hasAudio() && voice.loadedId().equals(d.trackId);
 
-        Ui.rrect(g, x, y, DECK_W, DECK_H, 14, Ui.PANEL);
-        Ui.rrect(g, x + 20, y + 16, 56, 56, 10, color);
+        ConsoleSkin.backplate(g, x, y, DECK_W, DECK_H, color);
+        ConsoleSkin.key(g, x + 20, y + 16, 56, 56, color, true, d.playing, false);
         Ui.textCentered(g, i == 0 ? "A" : "B", x + 48, y + 22, 44, 0xFF0B0D12);
         if (!d.hasTrack()) {
             Ui.text(g, t("djparties.dj.empty_deck"), x + 96, y + 26, 30, Ui.MUTED);
         } else {
-            Ui.text(g, Ui.fit(info != null ? info.title() : "...", 34, 380), x + 96, y + 10, 34, Ui.TEXT);
+            Ui.text(g, Ui.fit(info != null ? info.title() : "...", 32, 342), x + 96, y + 10, 32, ConsoleSkin.INK);
             long pos = Math.round(shownPos[i]);
             String time = Ui.time(pos) + "  /  -" + Ui.time(Math.max(0, d.durationMs - pos));
             Ui.text(g, ready ? time : t("djparties.dj.loading"), x + 96, y + 50, 26, ready ? Ui.MUTED : Ui.ACCENT);
@@ -392,36 +392,36 @@ public class TurntableScreen extends AbstractContainerScreen<TurntableMenu> {
         }
 
         // plateau
-        float cx = x + 330, cy = y + 414, r = 165;
+        float cx = x + 330, cy = y + 375, r = 134;
         drawVinyl(g, cx, cy, r, color, shownPos[i], d);
         hits.add(new Hit((int) (cx - r), (int) (cy - r), (int) (2 * r), (int) (2 * r), null, () -> startJog(i, cx, cy), dy -> nudge(i, dy), "jog" + i));
 
         // boutons de gauche
         boolean canPlay = d.hasTrack() && ready;
-        button(g, x + 20, y + 240, 110, 110, "", d.playing ? color : 0xFF1F7A5A, canPlay, d.playing, () -> togglePlay(i));
+        button(g, x + 20, y + 240, 110, 86, "", d.playing ? color : 0xFF1F7A5A, canPlay, d.playing, () -> togglePlay(i));
         int iconColor = canPlay ? 0xFFFFFFFF : 0xFF5A6072;
         if (d.playing) {
-            Ui.rect(g, x + 54, y + 270, 14, 50, iconColor);
-            Ui.rect(g, x + 82, y + 270, 14, 50, iconColor);
+            Ui.rect(g, x + 54, y + 262, 14, 42, iconColor);
+            Ui.rect(g, x + 82, y + 262, 14, 42, iconColor);
         } else {
-            Ui.triangle(g, x + 56, y + 268, x + 56, y + 322, x + 100, y + 295, iconColor);
+            Ui.triangle(g, x + 56, y + 260, x + 56, y + 309, x + 100, y + 284, iconColor);
         }
-        Ui.textCentered(g, d.playing ? t("djparties.dj.pause") : t("djparties.dj.play"), x + 75, y + 352, 20, Ui.MUTED);
+        Ui.textCentered(g, d.playing ? t("djparties.dj.pause") : t("djparties.dj.play"), x + 75, y + 330, 22, ConsoleSkin.MUTED);
         DeckState other = ui.deck(1 - i);
-        button(g, x + 20, y + 380, 110, 50, "SYNC", 0xFF2B3345, d.hasTrack() && d.bpm > 0 && other.hasTrack() && other.bpm > 0, false, () -> sync(i));
-        Ui.text(g, t("djparties.dj.loop"), x + 20, y + 440, 20, Ui.MUTED);
+        button(g, x + 20, y + 358, 110, 40, "SYNC", 0xFF2B3345, d.hasTrack() && d.bpm > 0 && other.hasTrack() && other.bpm > 0, false, () -> sync(i));
+        Ui.text(g, t("djparties.dj.loop"), x + 20, y + 401, 20, ConsoleSkin.MUTED);
         for (int k = 0; k < LOOP_BEATS.length; k++) {
-            int bx = x + 20 + (k % 2) * 58, by = y + 459 + (k / 2) * 40;
+            int bx = x + 20 + (k % 2) * 58, by = y + 421 + (k / 2) * 36;
             int beats = LOOP_BEATS[k];
             boolean active = d.loop && Math.abs((d.loopEndMs - d.loopStartMs) - loopLengthMs(d, beats)) < 30;
-            button(g, bx, by, 52, 36, Integer.toString(beats), 0xFF2B3345, canPlay, active, () -> toggleLoop(i, beats));
+            button(g, bx, by, 52, 32, Integer.toString(beats), 0xFF2B3345, canPlay, active, () -> toggleLoop(i, beats));
         }
-        button(g, x + 20, y + 582, 110, 30, d.quantize ? "Q ON" : "Q OFF", 0xFF2B3345, canPlay, d.quantize, () -> {
+        button(g, x + 20, y + 532, 110, 34, d.quantize ? "Q ON" : "Q OFF", 0xFF2B3345, canPlay, d.quantize, () -> {
             d.quantize = !d.quantize; touch();
         });
 
         // fader de tempo
-        int fx = x + 586, fy = y + 250, fh = 330;
+        int fx = x + 586, fy = y + 250, fh = 248;
         Ui.text(g, "TEMPO", fx - 38, y + 222, 20, Ui.MUTED);
         Ui.textCentered(g,"B:"+d.brakeMs+"ms",fx-105,y+224,16,Ui.MUTED);
         float tv = (d.tempo - DeckState.TEMPO_MIN) / (DeckState.TEMPO_MAX - DeckState.TEMPO_MIN);
@@ -433,15 +433,15 @@ public class TurntableScreen extends AbstractContainerScreen<TurntableMenu> {
             touch();
         }, 0.5f);
 
-        button(g, x + 510, y + 582, 120, 30, "KEY LOCK", 0xFF2B3345, canPlay, d.keyLock, () -> {
+        button(g, x + 510, y + 532, 120, 34, "KEY LOCK", 0xFF2B3345, canPlay, d.keyLock, () -> {
             d.keyLock = !d.keyLock; touch();
         });
-        button(g,x+148,y+582,132,30,PAD_MODES[padMode[i]],0xFF2B3345,true,padMode[i]!=0,()->padMode[i]=(padMode[i]+1)%PAD_MODES.length);
-        button(g,x+286,y+582,90,30,"SLIP",0xFF2B3345,canPlay,slip[i],()->slip[i]=!slip[i]);
-        button(g,x+382,y+582,120,30,cdj[i]?"CDJ":"VINYL",0xFF2B3345,canPlay,cdj[i],()->cdj[i]=!cdj[i]);
+        button(g,x+148,y+532,132,34,PAD_MODES[padMode[i]],0xFF2B3345,true,padMode[i]!=0,()->padMode[i]=(padMode[i]+1)%PAD_MODES.length);
+        button(g,x+286,y+532,90,34,"SLIP",0xFF2B3345,canPlay,slip[i],()->slip[i]=!slip[i]);
+        button(g,x+382,y+532,120,34,cdj[i]?"CDJ":"VINYL",0xFF2B3345,canPlay,cdj[i],()->cdj[i]=!cdj[i]);
         // reperes
         for (int s = 0; s < 8; s++) {
-            int px = x + 20 + s * 77;
+            int px = x + 20 + (s % 4) * 153, py = y + 575 + (s / 4) * 39;
             int slot = s;
             long cue = cues == null || s >= cues.length ? -1 : cues[s];
             boolean set = cue >= 0 && ready;
@@ -454,8 +454,8 @@ public class TurntableScreen extends AbstractContainerScreen<TurntableMenu> {
                 default -> (s+1)+(set?" "+Ui.time(cue):" +");
             };
             boolean enabled=padMode[i]==3||canPlay;
-            button(g,px,y+618,74,36,label,base,enabled,false,()->pad(i,slot,cue));
-            if(padMode[i]==2&&enabled)hits.add(new Hit(px,y+618,74,36,null,()->{
+            button(g,px,py,146,34,label,base,enabled,set&&padMode[i]==0,()->pad(i,slot,cue));
+            if(padMode[i]==2&&enabled)hits.add(new Hit(px,py,146,34,null,()->{
                 startRoll(i,ROLL_BEATS[slot]);
                 return new DragHandler(){public void onDrag(double a,double b){} public void onEnd(){endRoll(i);}};
             },null,"roll"+i+":"+slot));
@@ -468,8 +468,10 @@ public class TurntableScreen extends AbstractContainerScreen<TurntableMenu> {
     }
 
     private void drawZoomWave(GuiGraphics g, int x, int y, int w, int h, byte[] wave, long[] cues, DeckState d, double pos, int color) {
-        Ui.rect(g, x, y, w, h, 0xFF0B0D12);
+        ConsoleSkin.well(g, x, y, w, h);
+        Ui.rect(g,x+3,y+h/2,w-6,1,0xFF35465A);
         if (wave == null || wave.length == 0 || !d.hasTrack()) {
+            Ui.textCentered(g,d.hasTrack()?t("djparties.dj.loading"):t("djparties.dj.empty_deck"),x+w/2,y+33,24,ConsoleSkin.MUTED);
             return;
         }
         double span = 14000;
@@ -574,9 +576,14 @@ public class TurntableScreen extends AbstractContainerScreen<TurntableMenu> {
 
     private void drawVinyl(GuiGraphics g, float cx, float cy, float r, int color, double posMs, DeckState d) {
         double angle = posMs / 1000.0 / REV_SECONDS * 2 * Math.PI;
-        Ui.disc(g, cx, cy, r + 10, 0xFF0B0D12);
+        Ui.disc(g, cx, cy, r + 12, 0xFF06090F);
+        Ui.ring(g,cx,cy,r+8,r+12,0xFF43566B);
         Ui.ring(g, cx, cy, r + 4, r + 10, Ui.withAlpha(color, d.playing ? 230 : 110));
-        Ui.disc(g, cx, cy, r, 0xFF14161C);
+        Ui.disc(g, cx, cy, r, 0xFF171F2A);
+        Ui.RectBatch ticks=new Ui.RectBatch();
+        for(int tick=0;tick<48;tick++){double a=tick*Math.PI/24;float size=tick%4==0?4:2;
+            ticks.add(cx+(float)Math.cos(a)*(r-5)-size/2,cy+(float)Math.sin(a)*(r-5)-size/2,size,size,tick%4==0?0xFF8293A6:0xFF344354);}
+        ticks.draw(g);
         for (int k = 0; k < 9; k++) {
             float rr = r - 12 - k * 15;
             if (rr > 62) {
@@ -588,27 +595,30 @@ public class TurntableScreen extends AbstractContainerScreen<TurntableMenu> {
             double a0 = angle + k * Math.PI;
             Ui.arc(g, cx, cy, 64, r - 6, a0 - 0.22, a0 + 0.22, 0x22FFFFFF);
         }
-        Ui.disc(g, cx, cy, 62, color);
-        Ui.disc(g, cx, cy, 52, Ui.mix(color, 0xFF000000, 0.25f));
+        Ui.disc(g, cx, cy, 62, 0xFF0C121B);
+        Ui.ring(g,cx,cy,57,61,color);
+        Ui.disc(g, cx, cy, 52, 0xFF172431);
+        Ui.textCentered(g,t(d.playing?"djparties.ui.playing":d.hasTrack()?"djparties.ui.ready":"djparties.ui.empty"),Math.round(cx),Math.round(cy)-30,20,color);
+        Ui.textCentered(g,Ui.time(Math.round(posMs)),Math.round(cx),Math.round(cy)+18,20,ConsoleSkin.INK);
         Ui.disc(g, cx, cy, 7, 0xFFE8EAF0);
         // repere de rotation
         float mxp = cx + (float) Math.cos(angle) * (r - 22), myp = cy + (float) Math.sin(angle) * (r - 22);
         Ui.disc(g, mxp, myp, 7, 0xFFFFFFFF);
-        Ui.line(g, (int) (cx + Math.cos(angle) * 20), (int) (cy + Math.sin(angle) * 20), (int) (cx + Math.cos(angle) * 48), (int) (cy + Math.sin(angle) * 48), 4, 0xFFE8EAF0);
+        Ui.line(g, (int) (cx + Math.cos(angle) * 73), (int) (cy + Math.sin(angle) * 73), (int) (cx + Math.cos(angle) * 92), (int) (cy + Math.sin(angle) * 92), 4, 0xFFE8EAF0);
         if (d.scratch) {
             Ui.ring(g, cx, cy, r - 3, r + 1, 0xFFFFFFFF);
         }
     }
 
     private void drawMixer(GuiGraphics g) {
-        Ui.rrect(g, MIX_X, DECK_Y, MIX_W, DECK_H, 14, Ui.PANEL);
+        ConsoleSkin.backplate(g, MIX_X, DECK_Y, MIX_W, DECK_H, Ui.ACCENT);
         int[] stripX = {MIX_X + 10, MIX_X + MIX_W - 10 - 235};
         for (int i = 0; i < 2; i++) {
             int xs = stripX[i];
             DeckState d = ui.deck(i);
             int color = DECK_COLOR[i];
-            Ui.rrect(g, xs, DECK_Y + 10, 235, 540, 10, 0xFF11141B);
-            Ui.textCentered(g, "CH " + (i == 0 ? "A" : "B"), xs + 117, DECK_Y + 16, 30, color);
+            ConsoleSkin.well(g, xs, DECK_Y + 10, 235, 540);
+            Ui.textCentered(g, "CHANNEL " + (i == 0 ? "A" : "B"), xs + 117, DECK_Y + 16, 27, color);
             int c1 = xs + 70, c2 = xs + 170;
             if (session != null) {
                 session.core().setCue(i, cue[i]);
@@ -694,8 +704,8 @@ public class TurntableScreen extends AbstractContainerScreen<TurntableMenu> {
     }
 
     private void drawLibrary(GuiGraphics g) {
-        Ui.rrect(g, 30, LIB_Y, 1860, 275, 14, Ui.PANEL);
-        Ui.text(g, t("djparties.dj.library"), 60, LIB_Y + 8, 30, Ui.TEXT);
+        ConsoleSkin.backplate(g, 30, LIB_Y, 1860, 275, Ui.ACCENT);
+        Ui.text(g, t("djparties.dj.library"), 60, LIB_Y + 8, 28, ConsoleSkin.INK);
         Ui.rrect(g, 440, LIB_Y + 5, 360, 42, 6, 0xFF0B0D12);
         librarySearch.render(g, 440, LIB_Y + 5, 360, 42, 25);
         button(g, 820, LIB_Y + 5, 160, 42, LIB_SORTS[librarySort], 0xFF222836, true, false,
@@ -716,8 +726,8 @@ public class TurntableScreen extends AbstractContainerScreen<TurntableMenu> {
             TrackInfo tr = list.get(libScroll + k);
             int cx = 70 + k * 350, cy = LIB_Y + 56;
             boolean hover = inside(cx, cy, 330, 200);
-            Ui.rrect(g, cx, cy, 330, 200, 10, hover ? Ui.PANEL_HI : 0xFF181C26);
-            Ui.text(g, Ui.fit(tr.title(), 27, 242), cx + 16, cy + 12, 27, Ui.TEXT);
+            ConsoleSkin.backplate(g,cx,cy,330,200,hover?Ui.ACCENT:ConsoleSkin.EDGE);
+            Ui.text(g, Ui.fit(tr.title(), 27, 220), cx + 16, cy + 12, 27, ConsoleSkin.INK);
             Ui.text(g, Ui.time(tr.durationMs()) + (tr.musicalKey().isBlank()?"":"  "+tr.musicalKey()) + "  ·  " + (tr.bpm() > 0 ? String.format(Locale.ROOT, "%.0f BPM", tr.bpm()) : "-- BPM"), cx + 16, cy + 54, 24, Ui.MUTED);
             for (int dk = 0; dk < 2; dk++) {
                 if (ui.deck(dk).trackId.equals(tr.id())) {
@@ -725,6 +735,7 @@ public class TurntableScreen extends AbstractContainerScreen<TurntableMenu> {
                     Ui.textCentered(g, dk == 0 ? "A" : "B", cx + 295 - dk * 36, cy + 14, 24, 0xFF0B0D12);
                 }
             }
+            Ui.text(g, t("djparties.ui.drag_deck"), cx+16,cy+88,20,ConsoleSkin.MUTED);
             for (int dk = 0; dk < 2; dk++) {
                 int deck = dk;
                 button(g, cx + 14 + dk * 160, cy + 120, 142, 62, t("djparties.dj.load", dk == 0 ? "A" : "B"), Ui.mix(0xFF181C26, DECK_COLOR[dk], 0.45f), true, false, () -> loadTrack(deck, tr));
@@ -760,14 +771,10 @@ public class TurntableScreen extends AbstractContainerScreen<TurntableMenu> {
             return;
         }
         boolean hover = enabled && inside(x, y, w, h);
-        int fill = active ? Ui.mix(base, 0xFFFFFFFF, 0.25f) : hover ? Ui.mix(base, 0xFFFFFFFF, 0.16f) : base;
-        Ui.rrect(g, x, y, w, h, 8, enabled ? fill : Ui.mix(base, Ui.BG, 0.6f));
-        if (active) {
-            Ui.border(g, x, y, w, h, 3, 0xFFFFFFFF);
-        }
+        ConsoleSkin.key(g,x,y,w,h,base,enabled,active,hover);
         int size = h >= 100 ? 52 : h < 40 ? 24 : 28;
         while(size>16 && Ui.textWidth(label,size)>w-10)size--;
-        Ui.textCentered(g, label, x + w / 2, y + (h - size) / 2 - (h >= 100 ? 4 : 0), size, enabled ? Ui.TEXT : 0xFF5A6072);
+        Ui.textCentered(g, label, x + w / 2, y + (h - size) / 2 - (h >= 100 ? 4 : 0), size, enabled ? ConsoleSkin.foreground(base) : 0xFF8190A0);
         if (enabled && action != null) {
             hits.add(new Hit(x, y, w, h, action, null, null, label + x + "," + y));
         }
@@ -791,7 +798,7 @@ public class TurntableScreen extends AbstractContainerScreen<TurntableMenu> {
         }
         float v = (ui.crossfader + 1) / 2;
         int kx = x + (int) (w * v);
-        Ui.rrect(g, kx - 26, y - 22, 52, 44, 8, 0xFFE8EAF0);
+        ConsoleSkin.key(g,kx-26,y-22,52,44,0xFFBAC6D0,true,false,inside(x-30,y-30,w+60,60));
         Ui.rect(g, kx - 2, y - 18, 4, 36, 0xFF0E7490);
         hits.add(new Hit(x - 30, y - 30, w + 60, 60, null, () -> (vx, vy) -> {
             ui.crossfader = (float) Math.max(-1, Math.min(1, (vx - x) / w * 2 - 1));
@@ -816,7 +823,7 @@ public class TurntableScreen extends AbstractContainerScreen<TurntableMenu> {
             Ui.rect(g, x - 22, y + h / 2, 44, 2, Ui.withAlpha(color, 160));
         }
         int ky = y + (int) (h * (1 - value));
-        Ui.rrect(g, x - 24, ky - 15, 48, 30, 7, 0xFFE8EAF0);
+        ConsoleSkin.key(g,x-24,ky-15,48,30,0xFFBAC6D0,true,false,inside(x-34,y-20,68,h+40));
         Ui.rect(g, x - 20, ky - 2, 40, 4, color);
         hits.add(new Hit(x - 34, y - 20, 68, h + 40, () -> {
             if (doubleClick(id)) {
@@ -844,12 +851,12 @@ public class TurntableScreen extends AbstractContainerScreen<TurntableMenu> {
         if (Math.abs(a1 - a0) > 0.01) {
             Ui.arc(g, cx, cy, r + 2, r + 9, Math.min(a0, a1), Math.max(a0, a1), color);
         }
-        Ui.disc(g, cx, cy, r - 2, 0xFF2A3040);
-        Ui.disc(g, cx, cy, r - 7, 0xFF1A1E28);
+        Ui.disc(g, cx, cy, r - 2, 0xFF526477);
+        Ui.disc(g, cx, cy, r - 7, 0xFF1D2A38);
         Ui.disc(g, cx - 5, cy - 6, r - 22, 0xFF222836);
         double ang = start + sweep * f;
         Ui.line(g, (int) (cx + Math.cos(ang) * 8), (int) (cy + Math.sin(ang) * 8), (int) (cx + Math.cos(ang) * (r - 9)), (int) (cy + Math.sin(ang) * (r - 9)), 5, 0xFFE8EAF0);
-        Ui.textCentered(g, label, cx, cy + r + 12, 22, Ui.MUTED);
+        Ui.textCentered(g, label, cx, cy + r + 9, 22, ConsoleSkin.MUTED);
         boolean hover = inside(cx - r - 6, cy - r - 6, 2 * r + 12, 2 * r + 46);
         if (hover || drag != null && id.equals(activeId)) {
             hoverId = id;

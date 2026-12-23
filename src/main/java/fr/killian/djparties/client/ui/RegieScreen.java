@@ -117,25 +117,29 @@ public class RegieScreen extends AbstractContainerScreen<RegieMenu> {
     }
 
     private void drawTopBar(GuiGraphics g, RegieSnapshot s) {
-        Ui.rect(g, 0, 0, Ui.W, 90, Ui.PANEL);
+        Ui.vgrad(g,0,0,Ui.W,90,0xFF202C39,ConsoleSkin.BASE);
         Ui.rect(g, 0, 90, Ui.W, 2, Ui.LINE);
-        Ui.text(g, Ui.fit(s.name(), 40, 760), 40, 24, 40, Ui.TEXT);
+        Ui.rect(g,40,17,5,56,Ui.ACCENT);
+        Ui.text(g,Ui.fit(s.name(),36,690),58,10,36,ConsoleSkin.INK);
+        Ui.text(g,I18n.get("djparties.ui.stage_console"),58,51,21,ConsoleSkin.MUTED);
         // tempo : un voyant qui bat a chaque temps de la musique
         int bx = 860;
         boolean hasBeat = s.bpm() > 0;
         long now = System.currentTimeMillis();
         long sinceUpdate = now - ClientState.regieAt;
         boolean flash = hasBeat && s.beat() % 2 == 0 && sinceUpdate < 220 || hasBeat && s.beat() % 2 == 1 && sinceUpdate < 220;
-        Ui.disc(g, bx + 20, 46, 14, flash ? Ui.ACCENT : hasBeat ? Ui.withAlpha(Ui.ACCENT, 90) : Ui.LINE);
+        ConsoleSkin.well(g,bx-12,13,258,64);
+        Ui.disc(g, bx + 20, 46, 12, flash ? Ui.ACCENT : hasBeat ? Ui.withAlpha(Ui.ACCENT, 90) : Ui.LINE);
         String tempo = hasBeat ? I18n.get("djparties.regie.bpm", Math.round(s.bpm())) : I18n.get("djparties.regie.no_beat");
         Ui.text(g, tempo, bx + 50, 28, 32, hasBeat ? Ui.TEXT : Ui.MUTED);
-        Ui.text(g, I18n.get("djparties.regie.viewers", s.viewers()), 1140, 14, 28, Ui.MUTED);
+        Ui.text(g, I18n.get("djparties.regie.viewers", s.viewers()), 1140, 14, 26, ConsoleSkin.INK);
+        if(!s.emergency())Ui.text(g,I18n.get("djparties.ui.linked",s.devices().size(),s.maxDevices()),1140,50,21,ConsoleSkin.MUTED);
         // arret d'urgence
         int x = 1500, y = 12, w = 380, h = 66;
         int color = s.emergency() ? Ui.GOOD : Ui.BAD;
         boolean over = hover(x, y, w, h);
-        Ui.rrect(g, x, y, w, h, 12, over ? Ui.mix(color, 0xFFFFFFFF, 0.15f) : color);
-        Ui.textCentered(g, I18n.get(s.emergency() ? "djparties.regie.resume" : "djparties.regie.stop"), x + w / 2, y + 16, 34, 0xFF0B0D12);
+        ConsoleSkin.key(g,x,y,w,h,color,true,true,over);
+        Ui.textCentered(g, I18n.get(s.emergency() ? "djparties.regie.resume" : "djparties.regie.stop"), x + w / 2, y + 16, 34, ConsoleSkin.foreground(color));
         hit(x, y, w, h, () -> send(RegieOp.EMERGENCY, s.emergency() ? 0 : 1, 0, ""));
         if (s.emergency()) {
             Ui.text(g, Ui.fit(I18n.get("djparties.regie.locked"), 22, 340), 1140, 52, 22, Ui.BAD);
@@ -150,9 +154,9 @@ public class RegieScreen extends AbstractContainerScreen<RegieMenu> {
             boolean active = m == current;
             boolean over = hover(bx, y, bw, h) && !locked;
             int bg = active ? (m == Mode.OFF ? Ui.LINE : color) : over ? Ui.PANEL_HI : 0xFF10131a;
-            Ui.rrect(g, bx + 2, y, bw - 4, h, 8, bg);
-            int fg = active ? (m == Mode.OFF ? Ui.TEXT : 0xFF0B0D12) : locked ? Ui.LINE : Ui.MUTED;
-            Ui.textCentered(g, I18n.get("djparties.regie.mode." + MODE_KEYS[m.ordinal()]), bx + bw / 2, y + (h - 24) / 2, 24, fg);
+            ConsoleSkin.key(g,bx+2,y,bw-4,h,bg,!locked,active,over);
+            int fg = active ? ConsoleSkin.foreground(bg) : locked ? 0xFF8190A0 : ConsoleSkin.MUTED;
+            Ui.textCentered(g, Ui.fit(I18n.get("djparties.regie.mode." + MODE_KEYS[m.ordinal()]),22,bw-12), bx + bw / 2, y + (h - 22) / 2, 22, fg);
             if (!locked) {
                 hit(bx, y, bw, h, () -> send(op, slot, m.ordinal(), ""));
             }
@@ -160,20 +164,21 @@ public class RegieScreen extends AbstractContainerScreen<RegieMenu> {
     }
 
     private void drawEffects(GuiGraphics g, RegieSnapshot s) {
-        Ui.text(g, I18n.get("djparties.regie.effects"), EFFECTS_X, EFFECTS_Y - 4, 30, Ui.MUTED);
+        ConsoleSkin.section(g,I18n.get("djparties.regie.effects"),EFFECTS_X,EFFECTS_Y-4,1100,Ui.ACCENT);
         for (int i = 0; i < DeviceType.EFFECT_COUNT; i++) {
             DeviceType t = DeviceType.byOrdinal(i);
             int x = EFFECTS_X + i * (CARD_W + CARD_GAP), y = EFFECTS_Y + 40;
             int n = s.count(t);
             Mode m = s.effects()[i];
             boolean active = m != Mode.OFF && !s.emergency();
-            int glow = active ? Ui.withAlpha(t.color, 60 + (int) (30 * Math.sin(System.currentTimeMillis() / 160.0))) : 0;
-            Ui.rrect(g, x, y, CARD_W, CARD_H - 40, 14, Ui.PANEL);   // 266 de haut : de y = 150 a 416
+            ConsoleSkin.backplate(g,x,y,CARD_W,CARD_H-40,active?t.color:ConsoleSkin.EDGE);
             if (active) {
-                Ui.border(g, x, y, CARD_W, CARD_H - 40, 3, Ui.withAlpha(t.color, 200));
-                Ui.rect(g, x + 3, y + 3, CARD_W - 6, 90, glow);
+                Ui.rect(g,x+14,y+90,CARD_W-28,2,Ui.withAlpha(t.color,200));
             }
-            icon(g, t, x + CARD_W / 2, y + 52, 34, active ? t.color : Ui.mix(t.color, Ui.BG, 0.45f));
+            Ui.disc(g,x+CARD_W/2,y+52,36,Ui.mix(ConsoleSkin.BASE,t.color,.16f));
+            Ui.ring(g,x+CARD_W/2,y+52,35,38,active?t.color:ConsoleSkin.EDGE);
+            icon(g, t, x + CARD_W / 2, y + 52, 26, active ? t.color : Ui.mix(t.color, Ui.BG, 0.35f));
+            Ui.disc(g,x+CARD_W-18,y+18,5,active?t.color:ConsoleSkin.EDGE);
             Ui.textCentered(g, I18n.get("djparties.regie.device." + t.id), x + CARD_W / 2, y + 94, 28, Ui.TEXT);
             Ui.textCentered(g, I18n.get(n == 0 ? "djparties.regie.none_linked" : "djparties.regie.linked_count", n), x + CARD_W / 2, y + 126, 22,
                     n == 0 ? Ui.BAD : Ui.MUTED);
@@ -186,9 +191,9 @@ public class RegieScreen extends AbstractContainerScreen<RegieMenu> {
                 boolean on = mm == m;
                 boolean locked = s.emergency() && mm != Mode.OFF;
                 int bg = on ? (mm == Mode.OFF ? Ui.LINE : t.color) : hover(bx, by, bw - 6, 44) && !locked ? Ui.PANEL_HI : 0xFF10131a;
-                Ui.rrect(g, bx, by, bw - 6, 44, 8, bg);
+                ConsoleSkin.key(g,bx,by,bw-6,44,bg,!locked,on,hover(bx,by,bw-6,44));
                 Ui.textCentered(g, I18n.get("djparties.regie.mode." + MODE_KEYS[mm.ordinal()]), bx + (bw - 6) / 2, by + 10, 24,
-                        on ? (mm == Mode.OFF ? Ui.TEXT : 0xFF0B0D12) : locked ? Ui.LINE : Ui.MUTED);
+                        on ? ConsoleSkin.foreground(bg) : locked ? 0xFF8190A0 : ConsoleSkin.MUTED);
                 if (!locked) {
                     final int slot = i;
                     hit(bx, by, bw - 6, 44, () -> send(RegieOp.SET_EFFECT, slot, mm.ordinal(), ""));
@@ -198,12 +203,12 @@ public class RegieScreen extends AbstractContainerScreen<RegieMenu> {
     }
 
     private void drawLights(GuiGraphics g, RegieSnapshot s) {
-        Ui.text(g, I18n.get("djparties.regie.lights"), LIGHTS_X, LIGHTS_Y - 4, 30, Ui.MUTED);
+        ConsoleSkin.section(g,I18n.get("djparties.regie.lights"),LIGHTS_X,LIGHTS_Y-4,1100,0xFFF59E0B);
         for (int i = 0; i < Device.GROUPS; i++) {
             int y = LIGHTS_Y + 40 + i * (LIGHT_ROW_H);
             int n = s.countGroup(i);
             Mode m = s.groups()[i];
-            Ui.rrect(g, LIGHTS_X, y, LIGHTS_W, LIGHT_ROW_H - 6, 10, Ui.PANEL);
+            ConsoleSkin.well(g,LIGHTS_X,y,LIGHTS_W,LIGHT_ROW_H-6);
             int lit = 0;
             for (RegieSnapshot.DeviceView d : s.devices()) {
                 if (d.type() == DeviceType.LIGHT && d.group() == i && d.lit()) {
@@ -211,26 +216,28 @@ public class RegieScreen extends AbstractContainerScreen<RegieMenu> {
                 }
             }
             int dot = DeviceType.LIGHT.color;
-            Ui.disc(g, LIGHTS_X + 30, y + 24, 11, lit > 0 ? dot : Ui.LINE);
-            Ui.text(g, I18n.get("djparties.regie.group", i + 1), LIGHTS_X + 56, y + 10, 28, Ui.TEXT);
+            Ui.disc(g,LIGHTS_X+26,y+24,8,lit>0?dot:ConsoleSkin.EDGE);
+            Ui.text(g,I18n.get("djparties.regie.group",i+1),LIGHTS_X+45,y+3,24,ConsoleSkin.INK);
+            Ui.text(g,lit+" / "+n+ "  "+I18n.get("djparties.ui.live"),LIGHTS_X+45,y+26,18,ConsoleSkin.MUTED);
             final int group=i, style=s.styles()[i], color=style&15, intensity=(style>>4)&3, speed=(style>>6)&3;
             smallButton(g,LIGHTS_X+220,y+8,58,32,m==Mode.BASS?"LOW":m==Mode.MID?"MID":m==Mode.HIGH?"HI":"AUD",0xFFA78BFA,true,
                     ()->send(RegieOp.SET_GROUP,group, (m==Mode.BASS?Mode.MID:m==Mode.MID?Mode.HIGH:m==Mode.HIGH?Mode.OFF:Mode.BASS).ordinal(),""));
-            smallButton(g,LIGHTS_X+280,y+8,60,32,"C"+color,0xFF60A5FA,true,()->send(RegieOp.SET_STYLE,group,(style&~15)|((color+1)%9),""));
-            smallButton(g,LIGHTS_X+345,y+8,60,32,"I"+intensity,0xFFFACC15,true,()->send(RegieOp.SET_STYLE,group,(style&~48)|(((intensity+1)%4)<<4),""));
-            smallButton(g,LIGHTS_X+410,y+8,60,32,"S"+speed,0xFF34D399,true,()->send(RegieOp.SET_STYLE,group,(style&~192)|(((speed+1)%4)<<6),""));
+            int swatch=color==0?0xFF9D8AF8:color==8?0xFFFFFFFF:0xFF000000|net.minecraft.util.Mth.hsvToRgb((color-1)/7f,1f,1f);
+            smallButton(g,LIGHTS_X+280,y+8,60,32,color==0?"RGB":color==8?"W":"C"+color,swatch,true,()->send(RegieOp.SET_STYLE,group,(style&~15)|((color+1)%9),""));
+            smallButton(g,LIGHTS_X+345,y+8,60,32,Math.round(intensity*100/3f)+"%",0xFFFACC15,true,()->send(RegieOp.SET_STYLE,group,(style&~48)|(((intensity+1)%4)<<4),""));
+            smallButton(g,LIGHTS_X+410,y+8,60,32,"SPD "+(speed+1),0xFF34D399,true,()->send(RegieOp.SET_STYLE,group,(style&~192)|(((speed+1)%4)<<6),""));
             modeBar(g, LIGHTS_X + 480, y + 4, LIGHTS_W - 500, LIGHT_ROW_H - 14, Mode.FOR_LIGHTS, m, dot, i, RegieOp.SET_GROUP, false);
         }
     }
 
     private void drawScenes(GuiGraphics g, RegieSnapshot s) {
-        Ui.text(g, I18n.get("djparties.regie.scenes"), SCENES_X, SCENES_Y - 40, 30, Ui.MUTED);
+        ConsoleSkin.section(g,I18n.get("djparties.regie.scenes"),SCENES_X,SCENES_Y-36,SCENES_X+660,Ui.GOOD);
         smallButton(g,SCENES_X+700,SCENES_Y-36,150,28,"PAGE "+(scenePage+1),Ui.ACCENT,true,()->scenePage=(scenePage+1)%(Network.SCENES/4));
         for (int card = 0; card < 4; card++) {
             int i=scenePage*4+card;
             int x = SCENES_X + card * 262, y = SCENES_Y;
             boolean saved = s.sceneSaved()[i];
-            Ui.rrect(g, x, y, 250, 70, 12, Ui.PANEL);
+            ConsoleSkin.backplate(g,x,y,250,70,saved?Ui.GOOD:ConsoleSkin.EDGE);
             Ui.text(g, s.sceneNames().get(i).isBlank() ? I18n.get("djparties.regie.scene", i + 1) : Ui.fit(s.sceneNames().get(i),26,220), x+16,y+8,26,saved?Ui.TEXT:Ui.MUTED);
             final int slot = i;
             smallButton(g, x + 14, y + 38, 110, 26, I18n.get("djparties.regie.scene.save"), Ui.ACCENT, true, () -> send(RegieOp.SCENE_SAVE, slot, 0, ""));
@@ -240,18 +247,18 @@ public class RegieScreen extends AbstractContainerScreen<RegieMenu> {
 
     private void smallButton(GuiGraphics g, int x, int y, int w, int h, String label, int color, boolean enabled, Runnable r) {
         boolean over = enabled && hover(x, y, w, h);
-        Ui.rrect(g, x, y, w, h, 8, enabled ? (over ? Ui.mix(color, 0xFFFFFFFF, 0.2f) : Ui.withAlpha(color, 255)) : 0xFF10131a);
+        ConsoleSkin.key(g,x,y,w,h,color,enabled,false,over);
         int size=22;while(size>14&&Ui.textWidth(label,size)>w-6)size--;
-        Ui.textCentered(g,label,x+w/2,y+(h-size)/2,size,enabled?0xFF0B0D12:Ui.LINE);
+        Ui.textCentered(g,label,x+w/2,y+(h-size)/2,size,enabled?ConsoleSkin.foreground(color):0xFF8190A0);
         if (enabled) {
             hit(x, y, w, h, r);
         }
     }
 
     private void drawShow(GuiGraphics g,RegieSnapshot s) {
-        Ui.rrect(g,DEV_X,DEV_Y,DEV_W,DEV_H,14,Ui.PANEL);
-        Ui.text(g,"SHOW TIMELINE",DEV_X+24,DEV_Y+16,30,Ui.TEXT);
-        Ui.text(g,s.currentTrack().isBlank()?"No playing track": "PLAYHEAD "+Ui.time(s.currentPosition()),DEV_X+24,DEV_Y+60,26,Ui.MUTED);
+        ConsoleSkin.backplate(g,DEV_X,DEV_Y,DEV_W,DEV_H,Ui.ACCENT);
+        Ui.text(g,I18n.get("djparties.ui.timeline"),DEV_X+24,DEV_Y+16,30,ConsoleSkin.INK);
+        Ui.text(g,s.currentTrack().isBlank()?I18n.get("djparties.ui.no_playing"):I18n.get("djparties.ui.playhead",Ui.time(s.currentPosition())),DEV_X+24,DEV_Y+60,26,ConsoleSkin.MUTED);
         smallButton(g,DEV_X+24,DEV_Y+98,160,40,s.showEnabled()?"DISARM":"ARM SHOW",s.showEnabled()?Ui.BAD:Ui.GOOD,!s.emergency(),()->send(RegieOp.SHOW_ENABLE,s.showEnabled()?0:1,0,""));
         smallButton(g,DEV_X+200,DEV_Y+98,155,40,"SCENE "+(showScene+1),Ui.ACCENT,true,()->showScene=(showScene+1)%Network.SCENES);
         Ui.rrect(g,DEV_X+370,DEV_Y+98,220,40,6,0xFF0B0D12);
@@ -266,7 +273,20 @@ public class RegieScreen extends AbstractContainerScreen<RegieMenu> {
         });
         var cues=s.showCues();
         showScroll=Math.max(0,Math.min(showScroll,Math.max(0,cues.size()-6)));
-        Ui.text(g,"TIME                 SCENE",DEV_X+24,DEV_Y+218,24,Ui.MUTED);
+        // Preview true cue positions against the current elapsed time; no guessed song duration.
+        int tx=DEV_X+24,ty=DEV_Y+199,tw=DEV_W-48;
+        long span=Math.max(60_000L,s.currentPosition()+10_000L);
+        for(var c:cues)span=Math.max(span,c.ms()+5_000L);
+        ConsoleSkin.well(g,tx,ty,tw,15);
+        for(var c:cues){int p=tx+2+(int)((tw-4)*c.ms()/span);Ui.rect(g,p,ty+3,3,9,Ui.GOOD);}
+        int play=tx+2+(int)((tw-4)*Math.max(0,s.currentPosition())/span);
+        Ui.rect(g,play,ty+1,3,13,Ui.ACCENT);
+        Ui.text(g,I18n.get("djparties.ui.time_column"),DEV_X+24,DEV_Y+220,22,ConsoleSkin.MUTED);
+        Ui.text(g,I18n.get("djparties.ui.scene_column"),DEV_X+198,DEV_Y+220,22,ConsoleSkin.MUTED);
+        if(cues.isEmpty()){
+            Ui.textCentered(g,I18n.get("djparties.ui.no_cues"),DEV_X+DEV_W/2,DEV_Y+315,30,ConsoleSkin.INK);
+            Ui.textCentered(g,I18n.get("djparties.ui.cue_help"),DEV_X+DEV_W/2,DEV_Y+359,22,ConsoleSkin.MUTED);
+        }
         for(int row=0;row<6&&showScroll+row<cues.size();row++){
             var c=cues.get(showScroll+row); int y=DEV_Y+252+row*46;
             Ui.rrect(g,DEV_X+14,y,DEV_W-28,42,8,Ui.PANEL_HI);
@@ -278,7 +298,7 @@ public class RegieScreen extends AbstractContainerScreen<RegieMenu> {
     }
 
     private void drawDevices(GuiGraphics g, RegieSnapshot s) {
-        Ui.rrect(g, DEV_X, DEV_Y, DEV_W, DEV_H, 14, Ui.PANEL);
+        ConsoleSkin.backplate(g, DEV_X, DEV_Y, DEV_W, DEV_H, Ui.ACCENT);
         Ui.text(g, I18n.get("djparties.regie.devices", s.devices().size(), s.maxDevices()), DEV_X + 24, DEV_Y + 14, 30, Ui.TEXT);
         Ui.text(g, I18n.get("djparties.regie.range", s.linkRange(), s.rackRange()), DEV_X + 24, DEV_Y + 48, 22, Ui.MUTED);
         int rows = (DEV_H - 100) / DEV_ROW_H;
@@ -291,7 +311,7 @@ public class RegieScreen extends AbstractContainerScreen<RegieMenu> {
         for (int r = 0; r < rows && r + scroll < s.devices().size(); r++) {
             RegieSnapshot.DeviceView d = s.devices().get(r + scroll);
             int y = DEV_Y + 90 + r * DEV_ROW_H;
-            Ui.rrect(g, DEV_X + 14, y, DEV_W - 28, DEV_ROW_H - 6, 10, Ui.PANEL_HI);
+            ConsoleSkin.well(g,DEV_X+14,y,DEV_W-28,DEV_ROW_H-6);
             boolean ok = d.status() == RegieSnapshot.OK;
             Ui.disc(g, DEV_X + 40, y + 24, 9, !ok ? Ui.BAD : d.active() || d.lit() ? d.type().color : Ui.mix(d.type().color, Ui.BG, 0.5f));
             String label = d.name().isEmpty() ? I18n.get("djparties.regie.device." + d.type().id) : d.name();
@@ -355,12 +375,12 @@ public class RegieScreen extends AbstractContainerScreen<RegieMenu> {
     }
 
     private void drawLog(GuiGraphics g, RegieSnapshot s) {
-        Ui.rrect(g, LOG_X, LOG_Y, LOG_W, LOG_H, 14, Ui.PANEL);
+        ConsoleSkin.backplate(g,LOG_X,LOG_Y,LOG_W,LOG_H,0xFF60758C);
         Ui.text(g, I18n.get("djparties.regie.log"), LOG_X + 24, LOG_Y + 10, 24, Ui.MUTED);
         int n = Math.min(s.log().size(), 5);
         for (int i = 0; i < n; i++) {
             String line = s.log().get(s.log().size() - 1 - i);
-            Ui.text(g, Ui.fit(describe(line), 22, LOG_W - 48), LOG_X + 24, LOG_Y + 40 + i * 24, 22, i == 0 ? Ui.TEXT : Ui.MUTED);
+            Ui.text(g, Ui.fit(describe(line), 22, LOG_W - 48), LOG_X + 24, LOG_Y + 39 + i * 22, 22, i == 0 ? Ui.TEXT : Ui.MUTED);
         }
     }
 
@@ -381,7 +401,7 @@ public class RegieScreen extends AbstractContainerScreen<RegieMenu> {
     }
 
     private void drawAccess(GuiGraphics g, RegieSnapshot s) {
-        Ui.rrect(g, ACCESS_X, ACCESS_Y, ACCESS_W, ACCESS_H, 14, Ui.PANEL);
+        ConsoleSkin.backplate(g,ACCESS_X,ACCESS_Y,ACCESS_W,ACCESS_H,Ui.GOOD);
         Ui.text(g, I18n.get("djparties.regie.owner", s.owner()), ACCESS_X + 24, ACCESS_Y + 12, 26, Ui.TEXT);
         if (!s.canManage()) {
             Ui.text(g, I18n.get(s.openAccess() ? "djparties.regie.open_access" : "djparties.regie.guest_access"), ACCESS_X + 24, ACCESS_Y + 56, 24, Ui.MUTED);
@@ -397,7 +417,7 @@ public class RegieScreen extends AbstractContainerScreen<RegieMenu> {
             renameBox.focused = false;
         });
         smallButton(g, ACCESS_X + 362, ACCESS_Y + 66, 120, 36, I18n.get("djparties.regie.guest.add"), Ui.ACCENT, true, this::addGuest);
-        int x = ACCESS_X + 24, y = ACCESS_Y + 118;
+        int x = ACCESS_X + 24, y = ACCESS_Y + 112;
         for (RegieSnapshot.GuestView gv : s.guests()) {
             String label = Ui.fit(gv.name(), 22, 120);
             int w = Ui.textWidth(label, 22) + 52;

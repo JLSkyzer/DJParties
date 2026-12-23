@@ -72,7 +72,7 @@ Sur le mini PC (par le lanceur à verrou, voir la skill `lancer-minecraft`) :
 
 ```
 .\gradlew.bat build                       # compile + tests unitaires (DSP, stockage, paquets, analyse, adresses)
-.\gradlew.bat runGameTestServer           # 8 GameTests (blocs, platine à deux moitiés, état serveur de la platine)
+.\gradlew.bat runGameTestServer           # 18 GameTests (blocs, platine, régie, sonorisation et permissions)
 set DJ_E2E=1 && .\gradlew.bat test        # + essais réels yt-dlp / ffmpeg (réseau)
 ```
 
@@ -102,7 +102,14 @@ Modèles et textures : `tools/gen_turntable.py`, `tools/gen_computer.py` (Python
 
 ## Wiki
 
-Le wiki Pro 0.2.0 (`wiki/index.html`, à ouvrir dans un navigateur, sans serveur) comprend dix chapitres, dont trois tutoriels débutants : premier mix, sonorisation et show. Il est généré par `python -B tools/gen_wiki.py` à partir de `tools/wiki_pro.py`, des recettes et de `fr_fr.json`, et des captures réelles de `DemoClient` (`build/wiki-shots/<scenario>/`). Sans les captures temporaires, le générateur réutilise les JPG authentiques versionnés : une copie propre reste régénérable. Deux illustrations de progression de téléchargement proviennent de la version précédente et sont signalées. Style repris du wiki Lost Island (maquette dans la BDC).
+[Consulter le wiki DJParties Pro](https://jlskyzer.github.io/DJParties/wiki/), ou ouvrir `wiki/index.html` hors ligne. Les onze pages comprennent un guide d'installation Forge/JAR, la recherche locale, les sommaires, le zoom des captures, et trois parcours débutants : premier mix, sonorisation et show. Les interfaces de platine et de régie sont documentées pour 0.2.1 ; les captures d'éléments inchangés provenant de versions précédentes sont datées. Régénérer avec `python -B tools/gen_wiki.py` ; les images versionnées restent disponibles sans captures temporaires.
+
+## DJParties Pro 0.2.1 - consoles repensées
+
+- Platine : deux plateaux dégagés, transport et pads agrandis en 4 × 2, état et temps au centre des jogs, mixeur plus lisible, bibliothèque et formes d'onde réorganisées.
+- Régie : panneaux cohérents, 8 groupes avec voyant et état connecté/allumé, couleur, intensité en pourcentage, vitesse, 16 scènes et timeline graphique avec curseur et points de repère.
+- Grille logique Full HD 1920 × 1080 conservant ses proportions selon la fenêtre ; aucun changement de protocole réseau ni de traitement audio.
+- Validation du 23 décembre 2026 : 73 tests unitaires réussis, 4 tests E2E ignorés, 18/18 GameTests ; deux scénarios clients Forge réels, platine et régie (56 appareils dont 4 enceintes). Les tests à deux vrais clients simultanés et MIDI physique restent à effectuer.
 
 ## DJParties Pro 0.2.0 — nouvelle génération
 

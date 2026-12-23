@@ -369,3 +369,4 @@ dialog::backdrop{background:#03060bd9;backdrop-filter:blur(5px)}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}
 *{transition:none!important}
 }
+.capture-meta{display:inline-block;color:var(--muted);font-size:11px;font-weight:650;letter-spacing:.03em;line-height:1.55}

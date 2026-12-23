@@ -679,7 +679,7 @@ public final class DemoClient {
         pause(l, 2000);
 
         say(l, "Lecture de la piste A");
-        click(mc, l, 105, 395);
+        click(mc, l, 105, 383);
         step(l, "noter la position A", () -> posA = vpos(0), () -> true, 0);
         realWait(l, 4000);
         check(l, "la piste A avance (position + tempo)", () -> mix().a.playing && vpos(0) > posA + 2500);
@@ -688,13 +688,13 @@ public final class DemoClient {
         say(l, "Double waveform : les deux battements se superposent");
         click(mc,l,1150,40);
         say(l, "SYNC Pro : tempo et position du temps sur la grille");
-        click(mc, l, 1315, 505);
+        click(mc, l, 1315, 478);
         check(l, "tempo de B = tempo de A (±0,2 %)", () -> Math.abs(mix().b.bpm * mix().b.tempo - mix().a.bpm * mix().a.tempo) < 0.35);
         say(l, "KEY LOCK sur B : conserve la tonalité malgré le tempo");
-        click(mc,l,1810,697);
+        click(mc,l,1810,649);
         check(l,"Key Lock activé",()->mix().b.keyLock);
         say(l, "Lecture de B (le crossfader garde A seul)");
-        click(mc, l, 1315, 395);
+        click(mc, l, 1315, 383);
         realWait(l, 3500);
         shot(mc, l, "dj_3_deux_pistes");
 
@@ -717,21 +717,21 @@ public final class DemoClient {
         check(l, "echo de B actif", () -> mix().b.echo > 0.3);
         drag(mc, l, 1145, 232, 1145, 330, 200);
         say(l, "Boucle de 4 temps sur B");
-        click(mc, l, 1286, 617);
+        click(mc, l, 1286, 573);
         realWait(l, 6000);
         check(l, "B reste dans la boucle", () -> mix().b.loop && vpos(1) >= mix().b.loopStartMs - 100
                 && vpos(1) <= mix().b.loopEndMs + 100 && mix().b.loopEndMs - mix().b.loopStartMs > 1000);
         shot(mc, l, "dj_5_boucle");
-        click(mc, l, 1286, 617);
+        click(mc, l, 1286, 573);
         check(l, "boucle terminee", () -> !mix().b.loop);
 
         say(l, "Huit pads Hot Cue : saut instantané sur le repère 2");
-        click(mc, l, 1240 + 20 + 77 + 37, 100 + 618 + 18);
+        click(mc, l, 1240 + 20 + 153 + 73, 100 + 575 + 17);
         check(l, "B a saute au repere 2 (40 s)", () -> Math.abs(vpos(1) - 40_000) < 1500);
         pause(l, 2500);
 
         say(l, "Scratch : tourner la main sur le plateau");
-        circle(l, 1570, 524, 110, 3.0, 4000);
+        circle(l, 1570, 475, 105, 3.0, 4000);
         shot(mc, l, "dj_6_scratch");
         check(l, "la main a quitte le plateau", () -> !mix().b.scratch);
         pause(l, 1500);
@@ -760,13 +760,13 @@ public final class DemoClient {
         drag(mc,l,765,611,820,611,150);
         realWait(l,2500);
         say(l,"Pads : Beat Jump, Loop Roll et sampler original");
-        click(mc,l,244,697);
-        click(mc,l,545,736);
-        click(mc,l,244,697);
-        drag(mc,l,165,736,190,736,10);
+        click(mc,l,244,649);
+        click(mc,l,50+2*153+70,731);
+        click(mc,l,244,649);
+        drag(mc,l,276,692,298,692,10);
         check(l,"Roll relache et transport repris",()->!mix().a.loop);
-        click(mc,l,244,697);
-        click(mc,l,87,736);click(mc,l,164,736);click(mc,l,241,736);
+        click(mc,l,244,649);
+        click(mc,l,123,692);click(mc,l,276,692);click(mc,l,429,692);
         realWait(l,2000);
         say(l, "Fin de la démonstration");
         pause(l, 2500);

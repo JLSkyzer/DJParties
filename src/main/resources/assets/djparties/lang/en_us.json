@@ -289,5 +289,20 @@
   "djparties.speaker.status": "Volume: %s%% | Range: %s blocks",
   "djparties.error.download_disabled": "Downloads are disabled for this player.",
   "block.djparties.stage_laser": "Stage Laser",
-  "block.djparties.led_panel": "Audio LED Panel"
+  "block.djparties.led_panel": "Audio LED Panel",
+  "djparties.ui.stage_console": "STAGE / LIVE CONTROL",
+  "djparties.ui.linked": "%s / %s devices linked",
+  "djparties.ui.live": "lit",
+  "djparties.ui.timeline": "SHOW TIMELINE",
+  "djparties.ui.no_playing": "No playing track",
+  "djparties.ui.playhead": "PLAYHEAD %s",
+  "djparties.ui.time_column": "TIME",
+  "djparties.ui.scene_column": "SCENE",
+  "djparties.ui.no_cues": "No cues programmed",
+  "djparties.ui.cue_help": "Save a scene, then add a cue.",
+  "djparties.ui.drag_deck": "DRAG TO DECK",
+  "djparties.ui.performance": "LIVE MIX",
+  "djparties.ui.playing": "PLAY",
+  "djparties.ui.ready": "READY",
+  "djparties.ui.empty": "EMPTY"
 }

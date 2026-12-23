@@ -165,5 +165,20 @@
   "djparties.speaker.status": "Volume : %s%% | Portée : %s blocs",
   "djparties.error.download_disabled": "Le téléchargement est désactivé pour ce joueur.",
   "block.djparties.stage_laser": "Laser de scène",
-  "block.djparties.led_panel": "Panneau LED audio"
+  "block.djparties.led_panel": "Panneau LED audio",
+  "djparties.ui.stage_console": "RÉGIE / CONTRÔLE LIVE",
+  "djparties.ui.linked": "%s / %s appareils liés",
+  "djparties.ui.live": "allumés",
+  "djparties.ui.timeline": "CHRONOLOGIE DU SHOW",
+  "djparties.ui.no_playing": "Aucune piste en lecture",
+  "djparties.ui.playhead": "LECTURE %s",
+  "djparties.ui.time_column": "TEMPS",
+  "djparties.ui.scene_column": "SCÈNE",
+  "djparties.ui.no_cues": "Aucun repère programmé",
+  "djparties.ui.cue_help": "Mémoriser une scène puis ajouter un repère.",
+  "djparties.ui.drag_deck": "GLISSER SUR UNE PISTE",
+  "djparties.ui.performance": "MIXAGE LIVE",
+  "djparties.ui.playing": "LECTURE",
+  "djparties.ui.ready": "PRÊT",
+  "djparties.ui.empty": "VIDE"
 }

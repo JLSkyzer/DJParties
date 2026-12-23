@@ -25,7 +25,21 @@ LANG = json.loads((ROOT / "src/main/resources/assets/djparties/lang/fr_fr.json")
 IMG.mkdir(parents=True, exist_ok=True)
 VERSION = re.search(r"^mod_version=(.+)$", (ROOT / "gradle.properties").read_text(encoding="utf-8"), re.M).group(1).strip()
 # Keep historical photos labelled until a matching UI capture has actually been verified.
-CAPTURE_VERSION = "0.2.0"
+DJ_CAPTURE_VERSION = "0.2.1"
+STAGE_CAPTURE_VERSION = "0.2.1"
+CAPTURE_VERSION = "platine " + DJ_CAPTURE_VERSION + " ; régie " + STAGE_CAPTURE_VERSION + " ; ordinateur 0.2.0 (interface inchangée)"
+DJ_CAPTURES = {"t-deck","d-platine","d-transition","d-boucle","d-mixeur","d-controls-a","d-fader-detail","d-loaded","d-automix","d-scratch"}
+STAGE_CAPTURES = {"t-console","g-vide","g-marche","g-urgence","g-liste","g-scenes","g-acces","g-show","s-scene","s-machines","s-sol","s-boule","g-scene-controls","g-timeline-detail","g-group-detail","g-effects-detail","s-console-front"}
+COMPUTER_CAPTURES = {"c-biblio","c-reperes","c-ecoute"}
+
+def capture_version(name):
+    if name in DJ_CAPTURES: return DJ_CAPTURE_VERSION
+    if name in STAGE_CAPTURES: return STAGE_CAPTURE_VERSION
+    if name in COMPUTER_CAPTURES: return "0.2.0"
+    return "historique, antérieure à 0.2.0"
+
+def capture_meta(name):
+    return f'<span class="capture-meta">Capture {e(capture_version(name))}</span>'
 e = html.escape
 
 
@@ -115,11 +129,11 @@ def hero(name, alt, markers, legend, small=False):
     assert all(x0<=mx<=x1 and y0<=my<=y1 for mx,my in markers), name
     pins = "".join(f'<span class="rep" style="left:{(mx-x0)/w*100:.2f}%;top:{(my-y0)/h*100:.2f}%" aria-hidden="true">{i+1}</span>' for i,(mx,my) in enumerate(markers))
     items = "".join(f'<li><span class="n">{i+1}</span><span>{t}</span></li>' for i,t in enumerate(legend))
-    return f'<div class="annotated">{zoom(name,alt,pins,small)}<ol class="legende">{items}</ol></div>'
+    return f'<div class="annotated">{capture_meta(name)}{zoom(name,alt,pins,small)}<ol class="legende">{items}</ol></div>'
 
 
 def figure(name, alt, caption):
-    return f'<figure>{zoom(name,alt)}<figcaption>{caption}</figcaption></figure>'
+    return f'<figure>{zoom(name,alt)}<figcaption>{caption}<br>{capture_meta(name)}</figcaption></figure>'
 
 
 def detail(name, scenario, file, fallback, crop, width=1200):
@@ -127,6 +141,9 @@ def detail(name, scenario, file, fallback, crop, width=1200):
     source=SHOTS/scenario/f"{file}.png"
     if source.exists():
         return shot(name,scenario,file,crop=crop,width=width)
+    if (IMG/f"{name}.jpg").exists():
+        _images[name]=crop
+        return name
     with Image.open(IMG/f"{fallback}.jpg") as original:
         im=original.convert("RGB")
     sx,sy=im.width/1920,im.height/1080
@@ -172,7 +189,7 @@ def recipe(rid, result_name, result_img=None, result_icon=None):
         res = ""
     return (f'<div class="card recette-card"><h3>{e(result_name)} · recette</h3><div class="recette"><div class="grille">{"".join(cells)}</div><span class="fleche">→</span>'
             f'<div class="resultat">{res}<b>{e(result_name)}{f" ×{count}" if count > 1 else ""}</b></div></div>'
-            f'<div class="ingr">{ingr}</div><p class="note">Fabrication à l’établi, forme libre dans la grille ci-dessus : les cases doivent être placées comme sur l’image.</p></div>')
+            f'<div class="ingr">{ingr}</div><p class="note">Fabrication à l’établi, forme libre dans la grille ci-dessus : les cases doivent être placées comme sur l’image.</p>{capture_meta(result_img) if result_img else ""}</div>')
 
 
 # ---------------------------------------------------------------------------------------------- pages
@@ -213,7 +230,7 @@ def build():
         shutil.copyfile(ROOT / f"src/main/resources/assets/djparties/textures/item/{icon}.png", IMG / "objets" / f"{icon}.png")
     # ---- images (captures reelles) ----
     shot("c-biblio", "preview", "preview_1_choisi")
-    shot("t-console", "stage", "stage_3_console_en_marche", crop=(0, 100, 1120, 560))
+    shot("t-console", "stage", "stage_3_console_en_marche", crop=(40, 100, 1100, 530))
     shot("t-deck", "dj", "dj_3_deux_pistes", crop=(0, 90, 1000, 760))
     shot("c-reperes", "preview", "preview_3_pause")
     shot("c-progress", "computer", "computer_4_progress", crop=(1120, 100, 1900, 420))
@@ -221,8 +238,11 @@ def build():
     shot("c-ajoute", "computer", "computer_5_added", crop=(1120, 100, 1900, 420))
     shot("d-platine", "dj", "dj_3_deux_pistes")
     shot("d-transition", "dj", "dj_4_transition")
-    shot("d-boucle", "dj", "dj_5_boucle", crop=(1220, 90, 1900, 760))
-    shot("d-mixeur", "dj", "dj_3_deux_pistes", crop=(690, 90, 1250, 780))
+    shot("d-loaded", "dj", "dj_2_charge")
+    shot("d-automix", "dj", "dj_7_automix", crop=(700, 100, 1220, 770), width=1000)
+    shot("d-scratch", "dj", "dj_6_scratch", crop=(1400, 320, 1745, 632), width=900)
+    shot("d-boucle", "dj", "dj_5_boucle", crop=(1240, 100, 1890, 760))
+    shot("d-mixeur", "dj", "dj_3_deux_pistes", crop=(700, 100, 1220, 760))
     shot("o-platine", "turntable", "turntable_dj", crop=bbox_crop("turntable", "turntable_dj", 0.5), width=900)
     shot("o-ordi", "turntable", "turntable_ordinateurs", crop=bbox_crop("turntable", "turntable_ordinateurs", 0.6), width=900)
     shot("r-console", "regie", "regie_3_console_gauche", crop=bbox_crop("regie", "regie_3_console_gauche", 0.9))
@@ -230,18 +250,23 @@ def build():
     shot("g-vide", "stage", "stage_2_console_vide")
     shot("g-marche", "stage", "stage_3_console_en_marche")
     shot("g-urgence", "stage", "stage_4_arret_urgence")
-    shot("g-liste", "stage", "stage_3_console_en_marche", crop=(1130, 100, 1890, 690))
-    shot("g-scenes", "stage", "stage_5_scene_rappelee", crop=(30, 880, 1110, 1040))
+    shot("g-liste", "stage", "stage_3_console_en_marche", crop=(1140, 110, 1880, 670))
+    shot("g-scenes", "stage", "stage_5_scene_rappelee", crop=(40, 905, 1100, 1020))
     shot("g-show", "stage", "stage_show_timeline")
-    detail("d-controls-a", "dj", "dj_3_deux_pistes", "d-platine", (30, 330, 700, 760))
-    detail("d-fader-detail", "dj", "dj_3_deux_pistes", "d-platine", (700, 450, 1220, 770))
-    detail("g-scene-controls", "stage", "stage_5_scene_rappelee", "g-marche", (35, 905, 1115, 1060))
-    detail("g-timeline-detail", "stage", "stage_show_timeline", "g-show", (1140, 105, 1880, 700))
-    shot("g-acces", "stage", "stage_3_console_en_marche", crop=(1130, 850, 1890, 1030))
+    shot("g-group-detail", "stage", "stage_3_console_en_marche", crop=(40, 435, 1100, 905), width=1200)
+    shot("g-effects-detail", "stage", "stage_3_console_en_marche", crop=(40, 100, 1100, 416), width=1200)
+    shot("s-console-front", "stage", "stage_1b_devant_la_console", crop=(80, 60, 1840, 1000), width=1600)
+    detail("d-controls-a", "dj", "dj_3_deux_pistes", "d-platine", (30, 330, 680, 760))
+    detail("d-fader-detail", "dj", "dj_3_deux_pistes", "d-platine", (700, 540, 1220, 760))
+    detail("g-scene-controls", "stage", "stage_5_scene_rappelee", "g-marche", (40, 905, 1100, 1020))
+    detail("g-timeline-detail", "stage", "stage_show_timeline", "g-show", (1140, 110, 1880, 425))
+    shot("g-acces", "stage", "stage_3_console_en_marche", crop=(1140, 870, 1880, 1020))
     shot("s-scene", "stage", "stage_6b_scene_large")
     shot("s-machines", "stage", "stage_7b_machines")
     shot("s-sol", "stage", "stage_8b_sol_et_boule")
-    shot("s-projo", "stage", "stage_9_projecteurs")
+    # 0.2.1 stage_9_projecteurs is an unusable dark camera angle. Retain the
+    # authentic historical illustration until a valid close-up is available.
+    shot("s-projo", "historique", "projecteurs_valides")
     shot("s-boule", "stage", "stage_9b_boule")
     shot("l-rangee", "lights", "lights_1_nuit_rangee1")
     shot("l-rangee3", "lights", "lights_2_nuit_rangee3")
@@ -292,28 +317,31 @@ def build():
     # ================================================================== PLATINE
     corps = head('<a href="index.html">Accueil</a> › Mixer', "Mixer sur la platine", "Deux pistes, un crossfader, des effets. Les joueurs à portée entendent ton mix, calculé chez chacun d’eux.")
     corps += chips(("Fabrique", "établi"), ("Pose", "2 blocs"), ("Utilise", "un DJ à la fois"), ("Entendu", "4 à 64 blocs"))
-    corps += hero("d-platine", "Écran de la platine : deux pistes et la table de mixage", [(700, 55), (105, 395), (360, 512), (655, 520), (780, 230), (960, 734), (120, 936)],
-                  ["La portée du son (4 à 64 blocs, 24 par défaut). Plein volume à moins de 3 blocs, puis le son baisse jusqu’à la limite.",
+    corps += hero("d-platine", "Écran de la platine : deux pistes et la table de mixage", [(750,57),(1156,40),(1437,57),(104,383),(360,475),(616,475),(780,230),(960,735),(155,987),(582,731)],
+                  ["La portée du son (SOUND RANGE, 4 à 64 blocs, 24 par défaut). Plein volume à moins de 3 blocs, puis le son baisse jusqu’à la limite.",
+                   "DUAL superpose les formes d’onde pour comparer les pulsations.",
+                   "MASTER VOLUME : volume général de la platine, distinct des faders de chaque voie.",
                    "Lecture / pause. La barre d’espace fait pareil pour la piste du côté du crossfader.",
                    "Le plateau : glisse dessus pour « scratcher », comme sur un vrai disque.",
                    "Le fader de tempo : ±16 %. SYNC règle le tempo ; avec Q ON et la piste de référence en lecture, il cale aussi la phase si le tempo est compatible. Boucle : 1 à 32 temps.",
                    "Égaliseur (aigus, médiums, graves), filtre, écho, réverb et flanger, voie par voie.",
                    "Le crossfader passe d’une piste à l’autre. MIX fait un fondu ponctuel de 8 secondes ; SET AUTO joue une liste entière.",
-                   "Ta bibliothèque : « Piste A » ou « Piste B » charge un son (ou glisse-le sur une platine)."], small=True)
+                   "Ta bibliothèque : Deck A ou Deck B (Piste A/B selon la langue) charge un son, ou glisse la carte sur le plateau.",
+                   "Huit pads en deux rangées de quatre : repères et modes de performance."], small=True)
     corps += frise([("o-platine", "Poser et insérer"), ("d-platine", "Charger"), ("d-boucle", "Jouer"), ("d-mixeur", "Mixer")])
     corps += etape(1, "Fabriquer et poser", recipe("turntable", "Platine de DJ", result_img="o-platine") +
                    '<p class="texte">Elle fait <b>deux blocs</b> côte à côte : le deuxième apparaît à ta droite. Casser l’un retire l’autre. Comme pour l’ordinateur, <b>clic droit avec la clé</b> pour l’insérer, puis clic droit pour ouvrir l’écran.</p>'
                    f'<p class="note">Un seul DJ par platine : un deuxième joueur lit « {e(L("djparties.turntable.busy"))} ». Les sons ne se posent pas ici : ajoute-les d’abord depuis <a href="ajouter-un-son.html">l’ordinateur</a>.</p>')
-    corps += etape(2, "Charger deux pistes", '<p class="texte">En bas, ta bibliothèque. Clique <b>Piste A</b> ou <b>Piste B</b> sous un son, ou glisse la carte du son sur une platine. Le chargement prend un instant.</p>')
-    corps += etape(3, "Jouer, boucler, sauter", '<div class="row">' + figure("d-boucle", "Une piste avec ses repères et sa boucle", "Huit pads sous chaque plateau, ici en mode HOT CUE. BOUCLE répète 1, 2, 4, 8, 16 ou 32 temps.")
+    corps += etape(2, "Charger deux pistes", '<p class="texte">En bas, ta bibliothèque. Clique <b>Deck A</b> ou <b>Deck B</b> (Piste A/B selon la langue) sous un son, ou glisse sa carte sur un plateau. Une carte chargée porte le badge A ou B ; READY indique que la piste est prête.</p>' + figure("d-loaded", "Deux pistes chargées et prêtes", "Les deux fichiers sont chargés, à 126,4 et 113,1 BPM. READY s’affiche avant la lecture ; PLAY est disponible."))
+    corps += etape(3, "Jouer, boucler, sauter", '<div class="row">' + figure("d-boucle", "Une piste avec ses repères et sa boucle", "Huit pads sous chaque plateau, en 4 × 2 (ici HOT CUE). LOOP répète 1, 2, 4, 8, 16 ou 32 temps ; la capture montre 4 temps actifs sur B.")
                    + '<div class="card"><h3>Les gestes</h3><ul class="legende"><li><span class="n">▶</span><span>Lecture : le gros bouton, ou <kbd>Espace</kbd>.</span></li>'
                    '<li><span class="n">1</span><span>Repères 1 à 8 : un clic saute au point posé en mode HOT CUE.</span></li>'
                    '<li><span class="n">↻</span><span>Boucle : 1, 2, 4, 8, 16 ou 32 temps ; reclique la longueur active pour quitter.</span></li>'
                    '<li><span class="n">⇄</span><span>SYNC cale le tempo ; avec Q ON, référence en lecture et tempo compatible, il cale la phase. Une grille incorrecte nécessite une correction du premier temps.</span></li></ul></div></div>')
     corps += etape(4, "Mixer", '<div class="row">' + figure("d-mixeur", "La table de mixage", "Une voie par piste : égaliseur, filtre, effets, fader de voie et vu-mètre.")
-                   + '<div class="card"><h3>CASQUE : écouter sans que les autres entendent</h3><p class="texte">Le bouton <b>CASQUE</b>, en haut de chaque voie, te fait entendre cette voie seule, en pré-écoute avant le fader de voie ; HP règle son niveau et CUE/MIX dose écoute privée et mix principal. Les auditeurs n’entendent rien de différent. Il se relâche quand tu fermes l’écran.</p>'
+                   + '<div class="card"><h3>CASQUE : écouter sans que les autres entendent</h3><p class="texte">Le bouton <b>CUE (CASQUE)</b>, en haut de chaque voie, te fait entendre cette voie seule, en pré-écoute avant le fader de voie ; HP règle son niveau et CUE/MIX dose écoute privée et mix principal. Les auditeurs n’entendent rien de différent. Il se relâche quand tu fermes l’écran.</p>'
                    '<p class="texte">Le volume suit le réglage <b>Jukebox / blocs musicaux</b> du jeu de chacun.</p></div></div>'
-                   + figure("d-transition", "Le crossfader au milieu d'une transition", "Une transition : le crossfader est entre A et B, les deux pistes s’entendent."))
+                   + figure("d-transition", "Fin du fondu de A vers B", "Fin de transition : le crossfader est à droite sur B ; LOW et FILTER sur A sont abaissés. Les deux pistes jouent toujours, mais B domine le mix."))
     corps += staff("Pour comprendre : qui entend quoi", '<p class="texte">Le serveur n’envoie pas de son : il envoie tes <b>réglages</b> (pistes, positions, crossfader…). Chaque joueur à portée refait le mix sur son ordinateur, et télécharge les sons qui lui manquent la première fois qu’il s’approche. Deux platines au plus s’entendent en même temps chez un joueur.</p>'
                    '<p class="texte">Il faut donc le <b>même mod</b> chez tous. Un joueur sans le mod n’entend rien.</p>')
     corps += bloque([(L("djparties.turntable.no_usb"), "Il n’y a pas de clé dans la platine : clic droit avec la clé en main."),
@@ -325,15 +353,18 @@ def build():
     # ================================================================== REGIE
     corps = head('<a href="index.html">Accueil</a> › La régie', "Monter ma régie", "Une console pilote, sans fil, machines et lumières. Plusieurs opérateurs la tiennent en même temps et se voient travailler.")
     corps += chips(("Fabrique", "établi"), ("Pose", "console 2 blocs, rack"), ("Lie avec", "la télécommande"), ("Portée", "64 blocs (128 avec rack)"))
-    corps += hero("g-marche", "L'écran de la console de régie en marche", [(840, 36), (1512, 34), (236, 160), (1112, 496), (290, 950), (1860, 124), (1860, 716), (1840, 990)],
-                  ["Le tempo, lu sur la platine liée : le voyant bat avec la musique. Et le nombre d’opérateurs à l’écran.",
-                   "ARRÊT D’URGENCE : coupe et verrouille tous les effets d’un clic. Le bouton devient REPRENDRE.",
-                   "Un effet par carte : OFF, ON, TEMPS (à chaque temps) ou MESURE (tous les 4 temps).",
-                   "Huit groupes de lumières. Chaque groupe a son mode : OFF, ON, TEMPS, ALTERNÉ ou STROBO.",
-                   "Seize scènes, 4 par page : « Mémoriser » garde les groupes, effets et styles ; « Rappeler » les remet. SHOW ouvre la timeline.",
-                   "Les appareils liés, avec leur position, un bouton Essai et ✕ pour délier.",
-                   "Le journal : qui a changé quoi. Chaque opérateur y est nommé.",
-                   "Le propriétaire, et les invités autorisés à piloter."], small=True)
+    corps += hero("g-marche", "L'écran de la console de régie en marche", [(970,45),(1690,45),(94,382),(416,504),(800,504),(111,998),(815,925),(1790,140),(1660,227),(1480,735),(1690,895)],
+                  ["Le tempo (120 BPM ici) provient de la platine liée. Le voyant suit la musique ; à droite, nombre d’opérateurs et d’appareils.",
+                   "EMERGENCY STOP (Arrêt d’urgence) : désarme le show, coupe et verrouille les effets machine. RESUME (Reprendre) rétablit le contrôle. Les modes de lumière sont conservés.",
+                   "Une carte par effet machine : OFF, ON, BEAT (Temps) ou BAR (Mesure).",
+                   "Styles d’un groupe : AUD/LOW/MID/HI, couleur RGB/C1 à C7/W, intensité en pourcentage, SPD (vitesse). Le compteur lit indique les éléments actuellement allumés.",
+                   "Huit groupes lumineux : OFF / ON / BEAT (Temps) / ALT (Alterné) / STROBE.",
+                   "Store (Mémoriser), Recall (Rappeler) : 16 scènes avec leur état et styles.",
+                   "PAGE : 4 scènes à la fois, quatre pages.",
+                   "SHOW ouvre la timeline ; DEVICES ramène la liste des appareils.",
+                   "Liste des appareils : zone pour platines/enceintes, groupe pour lumières, position, Test (Essai), X pour délier.",
+                   "LOG : journal des opérations ; l’exemple affiche une action de Bob.",
+                   "Owner / Guests : propriétaire et invités autorisés."], small=True)
     corps += frise([("r-rack", "Fabriquer"), ("r-console", "Poser"), ("g-liste", "Lier"), ("g-marche", "Piloter")])
     corps += etape(1, "Fabriquer", '<div class="row">'
                    + recipe("regie_console", "Console de régie", result_img="r-console")
@@ -342,17 +373,17 @@ def build():
     corps += etape(2, "Poser la console", '<div class="row">' + figure("r-console", "La console de régie, vue de côté", "Écran et clavier d’un côté, contrôleur incliné de l’autre.")
                    + '<div class="card"><p class="texte">La console fait <b>deux blocs</b> : écran et clavier, puis le contrôleur à ta droite. <b>Celui qui la pose en est le propriétaire.</b> Casser l’une des deux moitiés retire l’autre, et la régie avec ses liaisons.</p>'
                    '<p class="texte">Clic droit à main nue : l’écran de la régie s’ouvre.</p>'
-                   '<p class="note">Un opérateur du serveur (niveau 2) gère toutes les régies.</p></div></div>')
+                   '<p class="note">Un opérateur du serveur (niveau 2) gère toutes les régies.</p></div></div>' + figure("s-console-front", "Installation de régie avant la mise en marche", "Console et enceintes installées sur la scène 0.2.1, avant déclenchement des effets."))
     corps += etape(3, "Lier les appareils", '<p class="texte">Prends la <b>télécommande de liaison</b>. Clic droit sur la <b>console</b> : elle retient cette régie (elle brille). Puis clic droit sur chaque <b>machine, lumière, rack, platine ou enceinte</b> : l’appareil est lié. Un second clic le délie.</p>'
-                   '<div class="row">' + figure("g-liste", "La liste des appareils liés", "Chaque ligne : le nom (clique pour le changer), la position, Essai, et ✕ (clique deux fois).")
+                   '<div class="row">' + figure("g-liste", "La liste des appareils liés", "Chaque ligne : nom (clique pour le changer), position, zone audio ou groupe lumineux, Test (Essai, selon le type), X pour délier en deux clics.")
                    + '<div class="card"><h3>Ce qu’il faut savoir</h3><ul class="legende">'
                    '<li><span class="n">64</span><span>La console joint ce qui est à 64 blocs (réglable). Au-delà, pose un <b>rack</b> à portée de la console : il relaie jusqu’à 128 blocs de lui.</span></li>'
                    '<li><span class="n">♪</span><span>Lie aussi ta <b>platine</b> : elle donne le tempo aux modes TEMPS, MESURE et ALTERNÉ.</span></li>'
-                   '<li><span class="n">✓</span><span>« Essai » fait clignoter ou fonctionner l’appareil une seconde, pour le reconnaître.</span></li></ul></div></div>')
+                   '<li><span class="n">✓</span><span>« Test » (Essai) fait clignoter ou fonctionner l’appareil une seconde, pour le reconnaître.</span></li></ul></div></div>')
     corps += etape(4, "Piloter, à plusieurs", '<p class="texte">Tout ce que fait un opérateur apparaît chez les autres en une fraction de seconde : le serveur décide, puis envoie l’état à chaque console ouverte. Pas besoin de rouvrir l’écran.</p>'
-                   '<div class="etats"><div class="etat ok">' + src_img("g-marche", "Effets en marche") + '<div><b>En marche</b><span class="mu">Effets allumés, lumières en cadence, tempo affiché.</span></div></div>'
-                   '<div class="etat ko">' + src_img("g-urgence", "Arrêt d'urgence") + '<div><b>Arrêt d’urgence</b><span class="mu">Tous les effets sont éteints et grisés jusqu’à REPRENDRE.</span></div></div></div>'
-                   '<div class="row">' + figure("g-scenes", "Quatre des seize scènes", "Mémoriser avant le drop, rappeler d’un clic.")
+                   '<div class="etats"><div class="etat ok">' + zoom("g-marche", "Effets en marche") + '<div><b>En marche</b><span class="mu">Effets allumés, lumières en cadence, tempo affiché.</span><span class="capture-meta">Capture 0.2.1</span></div></div>'
+                   '<div class="etat ko">' + zoom("g-urgence", "Arrêt d'urgence") + '<div><b>Arrêt d’urgence</b><span class="mu">Effets machine OFF et verrouillés jusqu’à RESUME (Reprendre). L’état des lumières reste affiché : le STOP ne les éteint pas toutes.</span><span class="capture-meta">Capture 0.2.1</span></div></div></div>'
+                   '<div class="row">' + figure("g-scenes", "Quatre des seize scènes", "Store (Mémoriser) avant le drop, Recall (Rappeler) d’un clic. Le voyant de scène mémorisée passe au vert.")
                    + figure("g-acces", "Propriétaire et invités", "Invite un joueur connecté par son pseudo, ou ouvre à tous.") + '</div>')
     corps += staff("Pour le staff : droits et sécurité", '<p class="texte"><b>Qui peut quoi.</b> Le propriétaire (ou un opérateur du serveur) gère : invitations, accès libre, nom. Un invité, ou n’importe qui si l’accès est libre, pilote effets, groupes, scènes, arrêt d’urgence et liaisons.</p>'
                    '<p class="texte"><b>Après un redémarrage</b>, les effets repartent éteints et l’arrêt d’urgence est levé : rien ne se déclenche seul. Les liaisons, les modes des lumières et les scènes sont gardés.</p>'
@@ -368,7 +399,7 @@ def build():
     # ================================================================== MACHINES
     corps = head('<a href="index.html">Accueil</a> › Machines', "Machines à effets", "Fumée, spark, eau, feu, confettis : cinq machines illimitées, à lier à la console. Rien n’est posé, cassé ni brûlé.")
     corps += chips(("Fabrique", "établi"), ("Pose", "face au public"), ("Pilote", "la console de régie"), ("Conso", "aucune, illimitées"))
-    corps += figure("s-machines", "Les cinq machines en action", "Fumée, spark, eau, feu et confettis, tous allumés en même temps depuis la console.")
+    corps += figure("s-machines", "Les cinq machines en action", "Vue de la démo : effets de fumée, spark, eau, feu et confettis configurés dans la console, visibles selon leur cycle.")
     corps += frise([("m-fumee", "Fumée"), ("m-spark", "Spark"), ("m-eau", "Eau"), ("m-feu", "Feu"), ("m-confettis", "Confettis")])
     n = 0
     for rid, (nm, titre) in machines.items():
@@ -393,7 +424,7 @@ def build():
                    '<li><span class="n">↺</span><span>Sa version « Inverted » est allumée au départ et <b>s’éteint avec la redstone</b>.</span></li>'
                    '<li><span class="n">16</span><span>Seize couleurs pour les blocs pleins.</span></li></ul></div>' + figure("l-rangee3", "Blocs colorés allumés et éteints", "Les blocs de couleur, allumés et éteints.") + '</div>')
     corps += etape(2, "Les lumières de scène", '<p class="texte">Six blocs de scène : stroboscope, projecteur, boule, sol, laser et panneau LED. Tous s’allument <b>à la main (clic droit)</b> ou depuis la console.</p>'
-                   '<div class="row">' + figure("s-projo", "Projecteurs de scène aux deux bouts de la scène", "Les projecteurs (aux deux bouts) lancent un faisceau coloré qui balaie la salle.")
+                   '<div class="row">' + figure("s-projo", "Projecteurs de scène aux deux bouts de la scène", "Illustration historique conservée : les projecteurs aux deux bouts lancent un faisceau coloré qui balaie la salle.")
                    + figure("s-boule", "Boule à facettes suspendue", "La boule à facettes, suspendue à sa chaîne : elle jette des éclats de lumière autour d’elle.") + '</div>'
                    '<div class="row">' + figure("s-sol", "Sol lumineux", "Le sol lumineux : huit motifs de couleurs. Maj + clic droit passe au motif suivant ; sur le tempo, il change de motif à chaque temps.") + '</div>'
                    '<div class="row">' + recipe("stage_strobe", "Stroboscope") + recipe("stage_spot", "Projecteur de scène") + '</div><div class="row">' + recipe("mirror_ball", "Boule à facettes") + recipe("dance_floor", "Sol lumineux") + '</div>'
@@ -452,4 +483,11 @@ def build():
 
 
 if __name__ == "__main__":
+    import argparse
+    parser=argparse.ArgumentParser(description="Générer le wiki statique DJParties")
+    parser.add_argument("--version", help="Version de documentation pour une copie de travail (par défaut : gradle.properties)")
+    args=parser.parse_args()
+    if args.version:
+        if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(?:[-+][A-Za-z0-9.]+)?",args.version): parser.error("Version invalide")
+        VERSION=args.version
     build()

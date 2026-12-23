@@ -33,6 +33,11 @@ minecraft {
         }
         client {
             workingDirectory project.file('run/client')
+            if (project.hasProperty('uiQa')) {
+                def tag = project.property('uiQa').toString()
+                if (!(tag ==~ /[a-zA-Z0-9_-]{1,48}/)) throw new GradleException('Invalid UI QA run name')
+                workingDirectory project.file('run/ui-qa-' + tag)
+            }
             // `-Pdemo=computer` : le client joue tout seul un scenario, prend des captures (run/client/shots) puis se ferme.
             // Voir fr.killian.djparties.dev.DemoClient (devcontent, jamais livre).
             if (project.hasProperty('demo')) {
