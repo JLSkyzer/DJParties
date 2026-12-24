@@ -102,7 +102,14 @@ Modèles et textures : `tools/gen_turntable.py`, `tools/gen_computer.py` (Python
 
 ## Wiki
 
-[Consulter le wiki DJParties Pro](https://jlskyzer.github.io/DJParties/wiki/), ou ouvrir `wiki/index.html` hors ligne. Les onze pages comprennent un guide d'installation Forge/JAR, la recherche locale, les sommaires, le zoom des captures, et trois parcours débutants : premier mix, sonorisation et show. Les commandes et la compatibilité sont documentées pour 0.2.3 ; les captures antérieures de la platine, régie et ordinateur restent datées. Régénérer avec `python -B tools/gen_wiki.py` ; les images versionnées restent disponibles sans captures temporaires.
+[Consulter le wiki DJParties Pro](https://jlskyzer.github.io/DJParties/wiki/), ou ouvrir `wiki/index.html` hors ligne. Les onze pages comprennent un guide d'installation Forge/JAR, la recherche locale, les sommaires, le zoom des captures, et trois parcours débutants : premier mix, sonorisation et show. Les commandes et la compatibilité sont documentées pour 0.2.4 ; les captures antérieures de la platine, régie et ordinateur restent datées. Régénérer avec `python -B tools/gen_wiki.py` ; les images versionnées restent disponibles sans captures temporaires.
+
+## DJParties Pro 0.2.4 - AutoDJ LIVE
+
+- Le mode PRO anime les morceaux en cours toutes les quelques phrases : boucles 2 temps, beat jumps, cue replay, roll, gate, filtre, EQ, comb / phaser, flanger, espace et echo. Quand le prochain titre est compatible, le moteur peut le teaser par l’autre voie avant de revenir au morceau courant.
+- Les événements s’appuient sur les véritables bandes analysées, la grille rythmique et un repli musical ; ils ne sont plus conditionnés seulement à un changement d’énergie exceptionnel. Les séquences bouclées sont bornées et les effets relâchés entre les gestes. Les traitements s’appliquent à l’audio du titre, pas à une piste de voix isolée.
+- MODE AUTO garde le comportement classique ; MODE PRO + AUTO DJ PRO démarre le set LIVE. SET STOP rend la main. Le master reste sous contrôle de l’opérateur ; niveau de voie et trim Pro sont mieux équilibrés dans les limites du mixeur.
+- Validation 0.2.4 : 88 JUnit réussis, 4 ignorés, zéro échec ; 24/24 GameTests ; set intégral de 13 min 40 s, cinq morceaux, 74 gestes réels observés (13 à 16 par piste), 12 types, sept boucles intra-morceau et deux de transition, quatre transitions. Deux vrais joueurs et MIDI matériel restent non validés.
 
 ## DJParties Pro 0.2.3 - AutoDJ Pro
 

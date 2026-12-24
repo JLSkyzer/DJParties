@@ -802,20 +802,28 @@ public final class DemoClient {
         step(l,"preparer la platine et les fichiers audio autorises",()->{var server=mc.getSingleplayerServer();server.execute(()->prepareDj(mc,server.getPlayerList().getPlayers().get(0)));},()->turntablePos!=null&&mc.level.getBlockState(turntablePos).is(ModBlocks.TURNTABLE.get())&&djReady,1000);
         step(l,"ouvrir la platine",()->mc.gameMode.useItemOn(mc.player,InteractionHand.MAIN_HAND,new BlockHitResult(Vec3.atCenterOf(turntablePos),Direction.UP,turntablePos,false)),()->mc.screen instanceof fr.killian.djparties.client.ui.TurntableScreen&&tracks().size()==n&&sess()!=null&&sess().isLocal(),1500);
         step(l,"enregistrement audio direct du mixeur",()->{try{if(film==null)throw new IllegalStateException("Film required");film.attachLiveAudio(sess());}catch(IOException e){throw new IllegalStateException(e);}},()->true,0);
-        say(l,"AutoDJ Pro : set réel et continu, aucun saut ni retouche des transitions");
+        click(mc,l,1458,57);
+        waitUntil(l,"Master a 100%",()->mix().master>=.98f);
+        say(l,"AutoDJ Pro LIVE : gestes et effets réels pendant les morceaux");
         click(mc,l,895,718);click(mc,l,1024,680);
         waitUntil(l,"AutoDJ Pro prêt",()->mix().autoPro&&mix().autoPlay&&mix().a.playing&&sess().core().voice(0).hasAudio());
-        var heard=new java.util.LinkedHashSet<String>();var pairs=new java.util.HashSet<String>();int[] completed={0},loops={0};boolean[] bothBefore={false},hadFx={false},hadEq={false},inLoop={false};long started=System.nanoTime();String[] lastPhase={""};
-        step(l,"SET INTEGRAL : lecture naturelle jusqu'à la fin",()->{},()->{
-            MixState m=mix();boolean both=m.a.playing&&m.b.playing;
-            for(int i=0;i<2;i++){var d=m.deck(i);if(d.playing&&d.hasTrack()&&heard.add(d.trackId)){String title=tracks().stream().filter(t->t.id().equals(d.trackId)).map(TrackInfo::title).findFirst().orElse(d.trackId);LOGGER.info("[demo] FULLSET_TRACK {} elapsed={}s",title,String.format(java.util.Locale.ROOT,"%.1f",seconds(started)));}}
+        var heard=new java.util.LinkedHashSet<String>();var pairs=new java.util.HashSet<String>();int[] completed={0},loops={0},liveLoops={0},gestures={0},verifiedGestures={0};
+        boolean[] bothBefore={false},hadFx={false},hadEq={false},inLoop={false},liveActual={false};long started=System.nanoTime();String[] lastPhase={""};
+        var kinds=new java.util.HashSet<String>();var byTrack=new java.util.HashMap<String,Integer>();
+        step(l,"SET INTEGRAL : gestes pendant chaque morceau et transitions naturelles",()->{},()->{
+            MixState m=mix();String phase=m.autoPlay?m.autoStatus:"FIN DU SET";boolean live=phase.startsWith("LIVE "),both=m.a.playing&&m.b.playing&&!live;
+            if(!live){for(int i=0;i<2;i++){var d=m.deck(i);if(d.playing&&d.hasTrack()&&heard.add(d.trackId)){String title=tracks().stream().filter(t->t.id().equals(d.trackId)).map(TrackInfo::title).findFirst().orElse(d.trackId);LOGGER.info("[demo] FULLSET_TRACK {} elapsed={}s",title,String.format(java.util.Locale.ROOT,"%.1f",seconds(started)));}}}
             if(both){String pair=m.a.trackId+"/"+m.b.trackId;if(pairs.add(pair)){hadFx[0]=false;hadEq[0]=false;LOGGER.info("[demo] FULLSET_TRANSITION_START {} elapsed={}s",pairs.size(),String.format(java.util.Locale.ROOT,"%.1f",seconds(started)));}hadFx[0]|=m.a.echo>.02||m.b.echo>.02||m.a.fxAmount>.02||m.b.fxAmount>.02||m.a.reverb>.02||m.b.reverb>.02;hadEq[0]|=m.a.low<-.05&&m.b.low<-.05;}
-            if(bothBefore[0]&&!both){if(!hadFx[0]||!hadEq[0])throw new IllegalStateException("Full set transition lost FX or EQ");completed[0]++;LOGGER.info("[demo] FULLSET_TRANSITION_COMPLETE {}",completed[0]);}
-            bothBefore[0]=both;
-            boolean loop=m.a.loop||m.b.loop;if(loop&&!inLoop[0]){loops[0]++;LOGGER.info("[demo] FULLSET_LOOP {}",loops[0]);}if(!loop&&inLoop[0])LOGGER.info("[demo] FULLSET_LOOP_RELEASE {}",loops[0]);inLoop[0]=loop;
-            String phase=m.autoPlay?m.autoStatus:"FIN DU SET";
-            if(!phase.equals(lastPhase[0])){lastPhase[0]=phase;caption="AutoDJ Pro | "+phase;}
-            if(!m.autoPlay){if(m.anyPlaying()||heard.size()!=n||completed[0]!=n-1||loops[0]<1||inLoop[0])throw new IllegalStateException("Incomplete continuous set: tracks="+heard.size()+" transitions="+completed[0]+" loops="+loops[0]);LOGGER.info("[demo] FULLSET_COMPLETE tracks={} transitions={} loops={} elapsed={}s",heard.size(),completed[0],loops[0],String.format(java.util.Locale.ROOT,"%.1f",seconds(started)));return true;}
+            if(bothBefore[0]&&!both){if(!hadFx[0]||!hadEq[0])throw new IllegalStateException("Full set transition lost FX or EQ");completed[0]++;LOGGER.info("[demo] FULLSET_TRANSITION_COMPLETE {}",completed[0]);}bothBefore[0]=both;
+            var d=m.deck(m.crossfader<0?0:1);boolean loop=m.a.loop||m.b.loop;
+            if(loop&&!inLoop[0]){loops[0]++;if(live)liveLoops[0]++;LOGGER.info("[demo] FULLSET_LOOP {} live={}",loops[0],live);}if(!loop&&inLoop[0])LOGGER.info("[demo] FULLSET_LOOP_RELEASE {}",loops[0]);inLoop[0]=loop;
+            if(!phase.equals(lastPhase[0])){
+                if(lastPhase[0].startsWith("LIVE ")){if(!liveActual[0])throw new IllegalStateException("Gesture had no observed real control: "+lastPhase[0]);verifiedGestures[0]++;}
+                liveActual[0]=false;lastPhase[0]=phase;caption="AutoDJ Pro | "+phase;
+                if(live){gestures[0]++;kinds.add(phase);byTrack.merge(d.trackId,1,Integer::sum);LOGGER.info("[demo] LIVE_GESTURE {} position={}ms elapsed={}s",phase,d.positionMs,String.format(java.util.Locale.ROOT,"%.1f",seconds(started)));}
+            }
+            if(live)liveActual[0]|=d.loop||d.fxAmount>.15||d.echo>.15||d.flanger>.15||d.reverb>.15||Math.abs(d.filter)>.15||Math.abs(d.low)>.15||(m.a.playing&&m.b.playing);
+            if(!m.autoPlay){if(m.anyPlaying()||heard.size()!=n||completed[0]!=n-1||loops[0]<1||inLoop[0]||liveLoops[0]<3||verifiedGestures[0]<n*5||kinds.size()<7||heard.stream().anyMatch(id->byTrack.getOrDefault(id,0)<5))throw new IllegalStateException("Incomplete performed set: tracks="+heard.size()+" transitions="+completed[0]+" loops="+loops[0]+" gestures="+verifiedGestures[0]+" types="+kinds.size()+" minimum per track="+byTrack.values().stream().min(Integer::compare).orElse(0));LOGGER.info("[demo] FULLSET_COMPLETE tracks={} transitions={} loops={} elapsed={}s",heard.size(),completed[0],loops[0],String.format(java.util.Locale.ROOT,"%.1f",seconds(started)));LOGGER.info("[demo] LIVE_PERFORMANCE_VERIFIED gestures={} types={} liveLoops={} perTrack={}",verifiedGestures[0],kinds.size(),liveLoops[0],byTrack.values());return true;}
             return false;
         },0);
         check(l,"FULLSET_AUDIO_ACTIVE",()->sess()!=null&&sess().audible()&&sess().framesRendered()>20_000);

@@ -1,5 +1,13 @@
 # Changelog DJParties
 
+## 0.2.4 — 2026-12-24
+
+- AutoDJ LIVE : gestes pendant les morceaux, et non uniquement à leur fin. Planification par phrases musicales, énergie analysée et repli rythmique si analyse absente.
+- Boucles réelles, beat jumps, replay de cue calculé, roll, EQ break, gate, filtre, comb, flanger, echo, reverb et teaser sur la voie suivante lorsqu’elle est compatible. Retour aux réglages neutres entre les gestes et à l’arrêt manuel.
+- Niveau des voies Pro ajusté, trim borné et limiteur existant ; master toujours réglable par l’opérateur. Les effets traitent le mix existant, sans séparation automatique de la voix.
+- Aucun changement de format réseau (protocole 5) ; même JAR conseillé partout.
+- Validation 0.2.4 : 88 JUnit réussis, 4 ignorés, zéro échec ; 24/24 GameTests ; set intégral de 13 min 40 s, cinq morceaux, 74 gestes réels observés (13 à 16 par piste), 12 types, sept boucles intra-morceau et deux de transition, quatre transitions. Deux vrais joueurs et MIDI matériel restent non validés.
+
 ## 0.2.3 — 2026-12-24
 
 - AutoDJ Pro : sélection de piste par tempo, tonalité et énergie analysée ; préchargement et planification sur les temps.

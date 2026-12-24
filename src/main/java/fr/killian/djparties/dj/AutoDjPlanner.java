@@ -119,6 +119,6 @@ public final class AutoDjPlanner {
         return new Plan(style,start,cue,fade,incomingTempo,sync,loopBeats>0,loopBeats);
     }
     /** Gentle RMS-based trim; unknown metadata leaves the control neutral. */
-    public static float trim(TrackInfo t){double db=t.rmsDb();if(!Double.isFinite(db)||db>=0||db<=-65)return 1f;return (float)Math.max(.72,Math.min(1.22,Math.pow(10,(-18-db)/20)));}
+    public static float trim(TrackInfo t){double db=t.rmsDb();if(!Double.isFinite(db)||db>=0||db<=-65)return 1f;return (float)Math.max(.72,Math.min(1.5,Math.pow(10,(-16-db)/20)));}
     private AutoDjPlanner(){}
 }
