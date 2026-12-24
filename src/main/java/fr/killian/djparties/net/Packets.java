@@ -98,32 +98,39 @@ public final class Packets {
     }
 
     /** Lancement/arrêt d'une playlist, autonome même si l'écran ferme. */
-    public record AutoPlay(boolean enabled, int fadeSeconds, String playlist) {
-        public AutoPlay(boolean enabled, int fadeSeconds) { this(enabled, fadeSeconds, ""); }
-        void encode(FriendlyByteBuf buf) { buf.writeBoolean(enabled); buf.writeVarInt(fadeSeconds); buf.writeUtf(playlist, 48); }
-        static AutoPlay decode(FriendlyByteBuf buf) { return new AutoPlay(buf.readBoolean(), buf.readVarInt(), buf.readUtf(48)); }
+    public record AutoPlay(boolean enabled, int fadeSeconds, String playlist, boolean pro) {
+        public AutoPlay(boolean enabled,int fadeSeconds){this(enabled,fadeSeconds,"",false);}
+        public AutoPlay(boolean enabled,int fadeSeconds,String playlist){this(enabled,fadeSeconds,playlist,false);}
+        void encode(FriendlyByteBuf buf) { buf.writeBoolean(enabled); buf.writeVarInt(fadeSeconds); buf.writeUtf(playlist, 48);buf.writeBoolean(pro); }
+        static AutoPlay decode(FriendlyByteBuf buf) { return new AutoPlay(buf.readBoolean(), buf.readVarInt(), buf.readUtf(48),buf.readBoolean()); }
     }
 
     /** Le DJ envoie l'etat de sa platine. */
-    public record MixUpdate(MixState state) {
+    public record MixUpdate(int menuId,long sequence, fr.killian.djparties.dj.MixPatch patch) {
+        public MixUpdate(MixState state){this(0,1,new fr.killian.djparties.dj.MixPatch(7,(1<<25)-1,(1<<25)-1,state));}
+        public MixState state(){return patch.values();}
         void encode(FriendlyByteBuf buf) {
-            writeMix(buf, state);
+            buf.writeVarInt(menuId);buf.writeVarLong(sequence);buf.writeVarInt(patch.global());buf.writeVarInt(patch.aMask());buf.writeVarInt(patch.bMask());
+            writeMix(buf, patch.values());
         }
 
         static MixUpdate decode(FriendlyByteBuf buf) {
-            return new MixUpdate(readMix(buf));
+            int menu=buf.readVarInt();long seq=buf.readVarLong();int g=buf.readVarInt(),a=buf.readVarInt(),b=buf.readVarInt();
+            return new MixUpdate(menu,seq,new fr.killian.djparties.dj.MixPatch(g,a,b,readMix(buf)));
         }
     }
 
     /** Le serveur diffuse l'etat d'une platine aux joueurs proches. */
-    public record MixSync(BlockPos pos, MixState state) {
+    public record MixSync(BlockPos pos, MixState state,long acknowledged,int operators) {
+        public MixSync(BlockPos pos,MixState state){this(pos,state,0,0);}
         void encode(FriendlyByteBuf buf) {
-            buf.writeBlockPos(pos);
+            buf.writeBlockPos(pos);buf.writeVarLong(acknowledged);buf.writeVarInt(operators);
             writeMix(buf, state);
         }
 
         static MixSync decode(FriendlyByteBuf buf) {
-            return new MixSync(buf.readBlockPos(), readMix(buf));
+            BlockPos pos=buf.readBlockPos();long ack=buf.readVarLong();int count=buf.readVarInt();
+            return new MixSync(pos,readMix(buf),ack,count);
         }
     }
 
@@ -200,6 +207,7 @@ public final class Packets {
         buf.writeFloat(m.master);
         buf.writeVarInt(m.radius);
         buf.writeBoolean(m.autoPlay);
+        buf.writeBoolean(m.autoPro);buf.writeUtf(m.autoStatus,48);
         buf.writeVarInt(m.queuedTracks);buf.writeUtf(m.nextTitle,200);
         buf.writeVarInt(m.speakers.size());
         for (var s : m.speakers) {
@@ -217,6 +225,7 @@ public final class Packets {
         m.master = buf.readFloat();
         m.radius = buf.readVarInt();
         m.autoPlay = buf.readBoolean();
+        m.autoPro=buf.readBoolean()&&m.autoPlay;m.autoStatus=buf.readUtf(48);
         m.queuedTracks=Math.max(0,Math.min(1000,buf.readVarInt()));m.nextTitle=buf.readUtf(200);
         int n = buf.readVarInt();
         if (n < 0 || n > 64) throw new IllegalArgumentException("Invalid speaker list");

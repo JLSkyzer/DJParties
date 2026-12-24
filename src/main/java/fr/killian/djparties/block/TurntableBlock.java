@@ -129,14 +129,9 @@ public class TurntableBlock extends HorizontalDirectionalBlock implements Entity
         if (!(level.getBlockEntity(main) instanceof TurntableBlockEntity turntable)) {
             return InteractionResult.PASS;
         }
-        if(player instanceof ServerPlayer sp){
-            String dim=level.dimension().location().toString();
-            for(var n:fr.killian.djparties.regie.RegieData.get(sp.server).networks.values()){
-                if(n.findAt(dim,main)!=null&&!fr.killian.djparties.regie.RegieService.canControl(sp,n)){
-                    player.displayClientMessage(Component.translatable("djparties.regie.not_allowed",n.ownerName),true);
-                    return InteractionResult.CONSUME;
-                }
-            }
+        if(player instanceof ServerPlayer sp && !canControl(sp,main)){
+            player.displayClientMessage(Component.translatable("djparties.turntable.no_access"),true);
+            return InteractionResult.CONSUME;
         }
         ItemStack held = player.getItemInHand(hand);
         if (held.getItem() instanceof UsbStickItem && !turntable.hasUsb()) {
@@ -150,20 +145,28 @@ public class TurntableBlock extends HorizontalDirectionalBlock implements Entity
             player.displayClientMessage(Component.translatable("djparties.turntable.no_usb"), true);
             return InteractionResult.CONSUME;
         }
-        if (!turntable.claim(player.getUUID())) {
+        if (!turntable.claim((ServerPlayer)player)) {
             player.displayClientMessage(Component.translatable("djparties.turntable.busy"), true);
             return InteractionResult.CONSUME;
         }
         NetworkHooks.openScreen((ServerPlayer) player,
                 new SimpleMenuProvider((id, inv, p) -> new TurntableMenu(id, inv, main),
                         Component.translatable("block.djparties.turntable")), main);
-        turntable.sendStateTo((ServerPlayer) player);
+        turntable.broadcast(null);
         return InteractionResult.CONSUME;
+    }
+
+    /** The same linked-regie access is checked when opening and for every later server action. */
+    public static boolean canControl(ServerPlayer player,BlockPos main){
+        String dim=player.level().dimension().location().toString();
+        for(var n:fr.killian.djparties.regie.RegieData.get(player.server).networks.values())
+            if(n.findAt(dim,main)!=null&&!fr.killian.djparties.regie.RegieService.canControl(player,n))return false;
+        return true;
     }
 
     /** Rend la cle au joueur depuis l'ecran de la platine. */
     public static void ejectTo(Level level, BlockPos main, Player player) {
-        if (level.getBlockEntity(main) instanceof TurntableBlockEntity turntable && turntable.hasUsb() && player.getUUID().equals(turntable.dj())) {
+        if (level.getBlockEntity(main) instanceof TurntableBlockEntity turntable && turntable.hasUsb() && turntable.isOperator(player.getUUID()) && (!(player instanceof ServerPlayer sp)||canControl(sp,main))) {
             ItemStack usb = turntable.eject();
             if (!player.getInventory().add(usb)) {
                 player.drop(usb, false);
@@ -175,7 +178,7 @@ public class TurntableBlock extends HorizontalDirectionalBlock implements Entity
     @Override
     @SuppressWarnings("deprecation")
     public void onRemove(BlockState state, Level level, BlockPos pos, BlockState newState, boolean moved) {
-        if (!state.is(newState.getBlock()) && state.getValue(PART) == Part.MAIN
+        if (!level.isClientSide && !state.is(newState.getBlock()) && state.getValue(PART) == Part.MAIN
                 && level.getBlockEntity(pos) instanceof TurntableBlockEntity turntable && turntable.hasUsb()) {
             Containers.dropItemStack(level, pos.getX(), pos.getY(), pos.getZ(), turntable.eject());
         }
@@ -200,9 +203,16 @@ public class TurntableBlock extends HorizontalDirectionalBlock implements Entity
     /** La moitie EXT n'a pas de table de butin (sinon une explosion en rendrait deux) : c'est elle qui rend l'objet quand on la casse. */
     @Override
     public void playerWillDestroy(Level level, BlockPos pos, BlockState state, Player player) {
-        if (!level.isClientSide && state.getValue(PART) == Part.EXT && !player.isCreative()
-                && player.hasCorrectToolForDrops(state)) {
-            Block.popResource(level, pos, new ItemStack(ModItems.TURNTABLE.get()));
+        if (!level.isClientSide && state.getValue(PART) == Part.EXT) {
+            BlockPos main=mainPos(state,pos);
+            BlockState other=level.getBlockState(main);
+            if(other.is(this)&&other.getValue(PART)==Part.MAIN&&other.getValue(FACING)==state.getValue(FACING)){
+                // Remove MAIN explicitly. updateShape used to destroy it with its normal loot in addition
+                // to the manual EXT drop. Keep the USB ejection on MAIN, but suppress its block loot.
+                level.setBlock(main,Blocks.AIR.defaultBlockState(),Block.UPDATE_ALL|Block.UPDATE_SUPPRESS_DROPS|Block.UPDATE_KNOWN_SHAPE);
+                if(!player.isCreative()&&player.hasCorrectToolForDrops(state))
+                    Block.popResource(level,pos,new ItemStack(ModItems.TURNTABLE.get()));
+            }
         }
         super.playerWillDestroy(level, pos, state, player);
     }

@@ -13,6 +13,8 @@ public final class ClientHandlers {
     }
 
     public static void onMixSync(Packets.MixSync msg) {
+        var mc=net.minecraft.client.Minecraft.getInstance();
+        if(mc.screen instanceof fr.killian.djparties.client.ui.TurntableScreen screen && screen.receiveSync(msg))return;
         fr.killian.djparties.client.audio.ClientTurntables.onSync(msg.pos(), msg.state());
     }
 

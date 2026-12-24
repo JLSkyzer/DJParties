@@ -43,6 +43,10 @@ public final class MixSession {
     /** Image d'etat (positions, vu-metres) lue par l'ecran du DJ. */
     private volatile long lastBlockNanos;
     private volatile long framesRendered;
+    /** Optional passive instrumentation: receives exactly the PCM sent to OpenAL. No effect unless a QA recorder attaches. */
+    @FunctionalInterface public interface PcmTap {void accept(long renderNanos,ShortBuffer samples);}
+    private volatile PcmTap pcmTap;
+    public void setPcmTap(PcmTap tap){pcmTap=tap;}
 
     public MixSession(BlockPos pos, boolean local) {
         this.pos = pos;
@@ -109,7 +113,7 @@ public final class MixSession {
             }
             // L'horloge auditeur se recale en douceur sur les petits ecarts.
             float correction = 1f;
-            if (fromServer && (!local || s.autoPlay) && d.playing && !d.scratch && voice.hasAudio() && voice.loadedId().equals(d.trackId)) {
+            if (fromServer && d.playing && !d.scratch && voice.hasAudio() && voice.loadedId().equals(d.trackId)) {
                 long error = d.positionMs - voice.positionMs();
                 if (d.loop && d.loopEndMs > d.loopStartMs) {
                     long length = d.loopEndMs - d.loopStartMs;
@@ -281,6 +285,7 @@ public final class MixSession {
             pcm.put((short) Math.max(-32768, Math.min(32767, Math.round(v * 32767f))));
         }
         pcm.flip();
+        PcmTap tap=pcmTap;if(tap!=null){try{tap.accept(System.nanoTime(),pcm.asReadOnlyBuffer());}catch(RuntimeException e){pcmTap=null;LOGGER.warn("[DJParties] PCM tap failed",e);}}
         AL10.alBufferData(buffer, AL10.AL_FORMAT_STEREO16, pcm, MixerCore.RATE);
     }
 

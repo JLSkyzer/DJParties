@@ -13,6 +13,7 @@ public final class AutoSet {
     private boolean fading;
 
     public void start(MixState mix, List<TrackInfo> queue, int durationMs) {
+        mix.autoPro=false;mix.autoStatus="";
         tracks = List.copyOf(queue);
         next = 0; fading = false; fadeMs = Math.max(1000, Math.min(30000, durationMs));
         if (tracks.isEmpty()) { mix.autoPlay = false; return; }
@@ -43,7 +44,7 @@ public final class AutoSet {
         d.tempo = 1; d.low = d.mid = d.high = d.filter = d.echo = d.flanger = d.reverb = d.fxAmount = 0;
         d.gain = 0.8f; d.trim = 1; d.keyLock = true;
     }
-    public void stop(MixState mix) { mix.autoPlay = false; mix.queuedTracks=0;mix.nextTitle="";fading = false; tracks = List.of(); }
+    public void stop(MixState mix) { mix.autoPlay = false; mix.autoPro=false;mix.autoStatus=""; mix.queuedTracks=0;mix.nextTitle="";fading = false; tracks = List.of(); }
     public void tick(MixState mix, long dt) {
         if (!mix.autoPlay) return;
         DeckState out = mix.deck(active), in = mix.deck(1-active);

@@ -25,10 +25,10 @@ LANG = json.loads((ROOT / "src/main/resources/assets/djparties/lang/fr_fr.json")
 IMG.mkdir(parents=True, exist_ok=True)
 VERSION = re.search(r"^mod_version=(.+)$", (ROOT / "gradle.properties").read_text(encoding="utf-8"), re.M).group(1).strip()
 # Keep historical photos labelled until a matching UI capture has actually been verified.
-DJ_CAPTURE_VERSION = "0.2.1"
+DJ_CAPTURE_VERSION = "0.2.2"
 STAGE_CAPTURE_VERSION = "0.2.1"
 CAPTURE_VERSION = "platine " + DJ_CAPTURE_VERSION + " ; régie " + STAGE_CAPTURE_VERSION + " ; ordinateur 0.2.0 (interface inchangée)"
-DJ_CAPTURES = {"t-deck","d-platine","d-transition","d-boucle","d-mixeur","d-controls-a","d-fader-detail","d-loaded","d-automix","d-scratch"}
+DJ_CAPTURES = {"t-deck","d-platine","d-transition","d-boucle","d-mixeur","d-controls-a","d-fader-detail","d-loaded","d-automix","d-scratch","d-collab"}
 STAGE_CAPTURES = {"t-console","g-vide","g-marche","g-urgence","g-liste","g-scenes","g-acces","g-show","s-scene","s-machines","s-sol","s-boule","g-scene-controls","g-timeline-detail","g-group-detail","g-effects-detail","s-console-front"}
 COMPUTER_CAPTURES = {"c-biblio","c-reperes","c-ecoute"}
 
@@ -239,6 +239,7 @@ def build():
     shot("d-platine", "dj", "dj_3_deux_pistes")
     shot("d-transition", "dj", "dj_4_transition")
     shot("d-loaded", "dj", "dj_2_charge")
+    shot("d-collab", "dj", "dj_collaboratif")
     shot("d-automix", "dj", "dj_7_automix", crop=(700, 100, 1220, 770), width=1000)
     shot("d-scratch", "dj", "dj_6_scratch", crop=(1400, 320, 1745, 632), width=900)
     shot("d-boucle", "dj", "dj_5_boucle", crop=(1240, 100, 1890, 760))
@@ -316,7 +317,7 @@ def build():
 
     # ================================================================== PLATINE
     corps = head('<a href="index.html">Accueil</a> › Mixer', "Mixer sur la platine", "Deux pistes, un crossfader, des effets. Les joueurs à portée entendent ton mix, calculé chez chacun d’eux.")
-    corps += chips(("Fabrique", "établi"), ("Pose", "2 blocs"), ("Utilise", "un DJ à la fois"), ("Entendu", "4 à 64 blocs"))
+    corps += chips(("Fabrique", "établi"), ("Pose", "2 blocs"), ("Utilise", "jusqu’à 8 DJ"), ("Entendu", "4 à 64 blocs"))
     corps += hero("d-platine", "Écran de la platine : deux pistes et la table de mixage", [(750,57),(1156,40),(1437,57),(104,383),(360,475),(616,475),(780,230),(960,735),(155,987),(582,731)],
                   ["La portée du son (SOUND RANGE, 4 à 64 blocs, 24 par défaut). Plein volume à moins de 3 blocs, puis le son baisse jusqu’à la limite.",
                    "DUAL superpose les formes d’onde pour comparer les pulsations.",
@@ -325,13 +326,13 @@ def build():
                    "Le plateau : glisse dessus pour « scratcher », comme sur un vrai disque.",
                    "Le fader de tempo : ±16 %. SYNC règle le tempo ; avec Q ON et la piste de référence en lecture, il cale aussi la phase si le tempo est compatible. Boucle : 1 à 32 temps.",
                    "Égaliseur (aigus, médiums, graves), filtre, écho, réverb et flanger, voie par voie.",
-                   "Le crossfader passe d’une piste à l’autre. MIX fait un fondu ponctuel de 8 secondes ; SET AUTO joue une liste entière.",
+                   "Le crossfader passe d’une piste à l’autre. MIX fait un fondu ponctuel de 8 secondes ; SET AUTO joue une liste entière. MODE PRO puis AUTO DJ PRO active la planification et les effets avancés.",
                    "Ta bibliothèque : Deck A ou Deck B (Piste A/B selon la langue) charge un son, ou glisse la carte sur le plateau.",
                    "Huit pads en deux rangées de quatre : repères et modes de performance."], small=True)
     corps += frise([("o-platine", "Poser et insérer"), ("d-platine", "Charger"), ("d-boucle", "Jouer"), ("d-mixeur", "Mixer")])
     corps += etape(1, "Fabriquer et poser", recipe("turntable", "Platine de DJ", result_img="o-platine") +
-                   '<p class="texte">Elle fait <b>deux blocs</b> côte à côte : le deuxième apparaît à ta droite. Casser l’un retire l’autre. Comme pour l’ordinateur, <b>clic droit avec la clé</b> pour l’insérer, puis clic droit pour ouvrir l’écran.</p>'
-                   f'<p class="note">Un seul DJ par platine : un deuxième joueur lit « {e(L("djparties.turntable.busy"))} ». Les sons ne se posent pas ici : ajoute-les d’abord depuis <a href="ajouter-un-son.html">l’ordinateur</a>.</p>')
+                   '<p class="texte">Elle fait <b>deux blocs</b> côte à côte : le deuxième apparaît à ta droite. Casser l’un retire l’autre ; une seule platine est récupérée avec l’outil adapté en survie, et la clé USB insérée est éjectée une seule fois. Comme pour l’ordinateur, <b>clic droit avec la clé</b> pour l’insérer, puis clic droit pour ouvrir l’écran.</p>'
+                   f'<p class="note">Jusqu’à huit DJ autorisés : ouvre simplement la même platine avec un autre joueur. Le compteur indique combien de DJ la contrôlent. Les droits de la régie liée s’appliquent. Les sons ne se posent pas ici : ajoute-les d’abord depuis <a href="ajouter-un-son.html">l’ordinateur</a>.</p>')
     corps += etape(2, "Charger deux pistes", '<p class="texte">En bas, ta bibliothèque. Clique <b>Deck A</b> ou <b>Deck B</b> (Piste A/B selon la langue) sous un son, ou glisse sa carte sur un plateau. Une carte chargée porte le badge A ou B ; READY indique que la piste est prête.</p>' + figure("d-loaded", "Deux pistes chargées et prêtes", "Les deux fichiers sont chargés, à 126,4 et 113,1 BPM. READY s’affiche avant la lecture ; PLAY est disponible."))
     corps += etape(3, "Jouer, boucler, sauter", '<div class="row">' + figure("d-boucle", "Une piste avec ses repères et sa boucle", "Huit pads sous chaque plateau, en 4 × 2 (ici HOT CUE). LOOP répète 1, 2, 4, 8, 16 ou 32 temps ; la capture montre 4 temps actifs sur B.")
                    + '<div class="card"><h3>Les gestes</h3><ul class="legende"><li><span class="n">▶</span><span>Lecture : le gros bouton, ou <kbd>Espace</kbd>.</span></li>'
@@ -342,10 +343,12 @@ def build():
                    + '<div class="card"><h3>CASQUE : écouter sans que les autres entendent</h3><p class="texte">Le bouton <b>CUE (CASQUE)</b>, en haut de chaque voie, te fait entendre cette voie seule, en pré-écoute avant le fader de voie ; HP règle son niveau et CUE/MIX dose écoute privée et mix principal. Les auditeurs n’entendent rien de différent. Il se relâche quand tu fermes l’écran.</p>'
                    '<p class="texte">Le volume suit le réglage <b>Jukebox / blocs musicaux</b> du jeu de chacun.</p></div></div>'
                    + figure("d-transition", "Fin du fondu de A vers B", "Fin de transition : le crossfader est à droite sur B ; LOW et FILTER sur A sont abaissés. Les deux pistes jouent toujours, mais B domine le mix."))
+    corps += etape(5, "Mixer à plusieurs", '<p class="texte">Les huit DJ autorisés voient les réglages et la lecture synchronisés en direct. Chacun garde son écoute casque. Deux gestes sur des réglages différents se combinent ; sur un même réglage, la dernière commande acceptée par le serveur prévaut. Répartissez les pistes et convenez de qui contrôle le master et le crossfader. Le compteur en haut indique les DJ connectés à la platine.</p>')
     corps += staff("Pour comprendre : qui entend quoi", '<p class="texte">Le serveur n’envoie pas de son : il envoie tes <b>réglages</b> (pistes, positions, crossfader…). Chaque joueur à portée refait le mix sur son ordinateur, et télécharge les sons qui lui manquent la première fois qu’il s’approche. Deux platines au plus s’entendent en même temps chez un joueur.</p>'
                    '<p class="texte">Il faut donc le <b>même mod</b> chez tous. Un joueur sans le mod n’entend rien.</p>')
     corps += bloque([(L("djparties.turntable.no_usb"), "Il n’y a pas de clé dans la platine : clic droit avec la clé en main."),
-                     (L("djparties.turntable.busy"), "Quelqu’un d’autre tient la platine. Attends qu’il ferme son écran."),
+                     (L("djparties.turntable.busy"), "Huit DJ contrôlent déjà cette platine. Attends qu’un DJ ferme son écran."),
+                     (L("djparties.turntable.no_access"), "Les permissions de la régie liée ne permettent pas le contrôle."),
                      (L("djparties.dj.loading"), "Le son se télécharge ou se décode chez toi : patiente un instant. La lecture est bloquée tant qu’il n’est pas prêt.")])
     corps += ensuite("regie", "Monter ma régie", "Ensuite")
     pages["platine"] = ("Mixer", corps, True)

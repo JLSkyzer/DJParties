@@ -49,6 +49,8 @@ public class TurntableMenu extends AbstractContainerMenu implements UsbSession {
     @Override
     public boolean stillValid(Player player) {
         return player.level().getBlockEntity(pos) instanceof TurntableBlockEntity t && t.hasUsb()
+                && (player.level().isClientSide || t.isOperator(player.getUUID()))
+                && (!(player instanceof net.minecraft.server.level.ServerPlayer sp)||fr.killian.djparties.block.TurntableBlock.canControl(sp,pos))
                 && player.distanceToSqr(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5) <= 100;
     }
 }

@@ -133,14 +133,14 @@ public final class RegistrationTests {
     }
 
     @GameTest(template = TEMPLATE)
-    public static void turntableAcceptsOnlyTheClaimingDjAndClampsEverything(GameTestHelper helper) throws Exception {
+    public static void turntableAcceptsOnlyClaimedDjsAndClampsEverything(GameTestHelper helper) throws Exception {
         var turntable = placeTurntable(helper, new BlockPos(3, 2, 3));
         String[] ids = new String[2];
         turntable.insert(usbWithTracks(ids));
         java.util.UUID dj = java.util.UUID.randomUUID();
         java.util.UUID other = java.util.UUID.randomUUID();
-        if (!turntable.claim(dj) || turntable.claim(other)) {
-            helper.fail("un seul DJ a la fois");
+        if (!turntable.claim(dj) || !turntable.claim(other) || turntable.operatorCount()!=2) {
+            helper.fail("deux DJ doivent pouvoir ouvrir la platine");
             return;
         }
         var wish = new fr.killian.djparties.dj.MixState();
@@ -154,7 +154,7 @@ public final class RegistrationTests {
         wish.a.tempo = 9f;
         wish.b.trackId = fr.killian.djparties.storage.UsbLibrary.newTrackId(); // piste qui n'existe pas sur la cle
         wish.b.playing = true;
-        turntable.applyState(other, wish.copy());   // quelqu'un qui n'est pas le DJ : ignore
+        turntable.applyState(java.util.UUID.randomUUID(), wish.copy()); // non-operateur refuse
         if (turntable.state().a.hasTrack()) {
             helper.fail("un non-DJ a modifie la platine");
             return;
@@ -214,6 +214,61 @@ public final class RegistrationTests {
         }
         helper.succeed();
     }
+
+    @GameTest(template=TEMPLATE)
+    public static void competingDjsMergeDifferentControls(GameTestHelper helper)throws Exception{
+        var t=placeTurntable(helper,new BlockPos(3,2,3));String[] ids=new String[2];t.insert(usbWithTracks(ids));
+        var a=java.util.UUID.randomUUID();var b=java.util.UUID.randomUUID();var outsider=java.util.UUID.randomUUID();
+        if(!t.claim(a)||!t.claim(b))helper.fail("two claims failed");
+        var first=t.state().copy();first.a.trackId=ids[0];first.b.trackId=ids[1];t.applyState(a,first);
+        helper.runAfterDelay(3,()->{
+            var base=t.state().copy();var x=base.copy();var y=base.copy();x.a.low=-.8f;x.master=.6f;y.b.gain=.4f;y.a.high=.5f;
+            var px=fr.killian.djparties.dj.MixPatch.between(base,x);var py=fr.killian.djparties.dj.MixPatch.between(base,y);
+            if(!t.applyPatch(a,2,px)||!t.applyPatch(b,1,py)||t.applyPatch(outsider,1,py))helper.fail("claim, sequence or per-operator rate limit incorrect");
+            var s=t.state();if(s.a.low!=-.8f||s.a.high!=.5f||s.b.gain!=.4f||s.master!=.6f)helper.fail("concurrent gesture overwritten");
+            if(t.applyPatch(b,1,py))helper.fail("duplicate command accepted");
+            t.release(a);if(t.isOperator(a)||!t.isOperator(b)||t.operatorCount()!=1||t.applyPatch(a,3,px))helper.fail("release closed wrong operators");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template=TEMPLATE)
+    public static void autoDjProServerDrivesRealControlsAndReturnsManual(GameTestHelper helper)throws Exception{
+        var t=placeTurntable(helper,new BlockPos(3,2,3));String[] ids=new String[2];t.insert(usbWithTracks(ids));
+        var dj=java.util.UUID.randomUUID();if(!t.claim(dj))helper.fail("DJ claim failed");
+        t.setAutoPlay(true,8,"",dj,true);
+        var s=t.state();if(!s.autoPlay||!s.autoPro||!s.a.playing||s.b.playing||s.queuedTracks!=1)helper.fail("Pro start did not prepare second deck");
+        var desired=s.copy();desired.master=.5f;if(t.applyState(dj,desired))helper.fail("manual mutation while Pro owns transport");
+        // Accelerate only the fixture clock; the production server ticker operates the transition.
+        s.a.positionMs=83_000;
+        helper.runAfterDelay(12,()->{
+            if(!s.b.playing||s.crossfader<=-1||s.b.low>=0||s.b.filter<=0||s.autoStatus.isBlank())helper.fail("Pro real transport/EQ/filter not applied");
+            t.setAutoPlay(false,8,"",dj,true);
+            if(s.autoPlay||s.autoPro||s.a.loop||s.b.loop||s.a.fxAmount!=0||s.b.fxAmount!=0)helper.fail("Stop left autonomous controls active");
+            var manual=s.copy();manual.master=.54f;if(!t.applyState(dj,manual)||s.master!=.54f)helper.fail("manual control not restored");
+            helper.succeed();
+        });
+    }
+
+    private static void breakWithUsb(GameTestHelper helper,boolean extension,boolean creative,boolean tool){
+        BlockPos main=new BlockPos(3,2,3),ext=main.west();var t=placeTurntable(helper,main);
+        ItemStack stick=new ItemStack(ModItems.USB_STICK.get());java.util.UUID usb=UsbStickItem.getOrCreateId(stick);t.insert(stick);
+        var player=net.minecraftforge.common.util.FakePlayerFactory.get(helper.getLevel(),new com.mojang.authlib.GameProfile(java.util.UUID.randomUUID(),"DJBreak"));
+        player.gameMode.changeGameModeForPlayer(creative?net.minecraft.world.level.GameType.CREATIVE:net.minecraft.world.level.GameType.SURVIVAL);
+        player.moveTo(Vec3.atCenterOf(helper.absolutePos(main)).add(0,0,2));
+        player.setItemInHand(InteractionHand.MAIN_HAND,tool?new ItemStack(net.minecraft.world.item.Items.IRON_PICKAXE):ItemStack.EMPTY);
+        player.gameMode.destroyBlock(helper.absolutePos(extension?ext:main));
+        helper.assertBlockPresent(Blocks.AIR,main);helper.assertBlockPresent(Blocks.AIR,ext);
+        var bounds=new net.minecraft.world.phys.AABB(helper.absolutePos(main)).minmax(new net.minecraft.world.phys.AABB(helper.absolutePos(ext))).inflate(1.0);
+        var drops=helper.getLevel().getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class,bounds);
+        int tables=0,keys=0;for(var item:drops){var stack=item.getItem();if(stack.is(ModItems.TURNTABLE.get()))tables+=stack.getCount();if(stack.is(ModItems.USB_STICK.get())&&UsbStickItem.getId(stack).filter(usb::equals).isPresent())keys+=stack.getCount();}
+        int expected=!creative&&tool?1:0;if(tables!=expected||keys!=1){helper.fail("drop: table="+tables+" expected="+expected+" USB="+keys);return;}
+        helper.succeed();
+    }
+    @GameTest(template=TEMPLATE) public static void breakMainWithUsbOnce(GameTestHelper h){breakWithUsb(h,false,false,true);}
+    @GameTest(template=TEMPLATE) public static void breakExtensionWithUsbOnce(GameTestHelper h){breakWithUsb(h,true,false,true);}
+    @GameTest(template=TEMPLATE) public static void breakExtensionCreativeNoTable(GameTestHelper h){breakWithUsb(h,true,true,true);}
+    @GameTest(template=TEMPLATE) public static void breakExtensionWithoutToolNoTable(GameTestHelper h){breakWithUsb(h,true,false,false);}
 
     // ------------------------------------------------------------------ regie (modeles : blocs sans logique pour l'instant)
 

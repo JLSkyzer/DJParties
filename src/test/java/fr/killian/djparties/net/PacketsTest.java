@@ -77,9 +77,10 @@ class PacketsTest {
     void mixSyncSurvivesTheWire() {
         MixState original = sample();
         FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
-        new Packets.MixSync(new BlockPos(12, -60, -7), original).encode(buf);
+        new Packets.MixSync(new BlockPos(12, -60, -7), original,17,2).encode(buf);
         Packets.MixSync back = Packets.MixSync.decode(buf);
         assertEquals(new BlockPos(12, -60, -7), back.pos());
+        assertEquals(17,back.acknowledged());assertEquals(2,back.operators());
         assertSame(original, back.state());
         assertEquals(0, buf.readableBytes(), "tout est lu");
     }
@@ -89,8 +90,8 @@ class PacketsTest {
         MixState original = sample();
         original.usbId = null;
         FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
-        new Packets.MixUpdate(original).encode(buf);
-        assertSame(original, Packets.MixUpdate.decode(buf).state());
+        new Packets.MixUpdate(5,9,new fr.killian.djparties.dj.MixPatch(1,2,4,original)).encode(buf);
+        var update=Packets.MixUpdate.decode(buf);assertSame(original, update.state());assertEquals(5,update.menuId());assertEquals(9,update.sequence());assertEquals(1,update.patch().global());assertEquals(2,update.patch().aMask());assertEquals(4,update.patch().bMask());
     }
 
     @Test
@@ -119,6 +120,14 @@ class PacketsTest {
         assertEquals(4, chunk.index());
         assertEquals(9, chunk.total());
         assertArrayEquals(data, chunk.data());
+    }
+
+    @Test
+    void autoDjModeAndPhaseSurviveWire(){
+        var buf=new FriendlyByteBuf(Unpooled.buffer());new Packets.AutoPlay(true,16,"Night",true).encode(buf);
+        var command=Packets.AutoPlay.decode(buf);assertTrue(command.enabled());assertTrue(command.pro());assertEquals(16,command.fadeSeconds());assertEquals("Night",command.playlist());assertEquals(0,buf.readableBytes());
+        MixState s=sample();s.autoPlay=true;s.autoPro=true;s.autoStatus="ROLL LOOP";s.queuedTracks=2;s.nextTitle="Next";
+        new Packets.MixSync(BlockPos.ZERO,s,12,2).encode(buf);var back=Packets.MixSync.decode(buf);assertTrue(back.state().autoPro);assertEquals("ROLL LOOP",back.state().autoStatus);assertEquals(2,back.state().queuedTracks);assertEquals("Next",back.state().nextTitle);assertEquals(0,buf.readableBytes());
     }
 
     @Test

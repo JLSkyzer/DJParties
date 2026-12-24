@@ -246,8 +246,8 @@ public final class DemoClient {
             if (seconds(stepStart) * 1000 >= settle) {
                 nextStep();
             }
-        } else if (seconds(stepStart) > 60) {
-            throw new IllegalStateException("etape non prete apres 60 s : " + step.name());
+        } else if (seconds(stepStart) > ("autodjfull".equals(SCENARIO)&&step.name().contains("SET INTEGRAL")?1800:60)) {
+            throw new IllegalStateException("etape non prete dans le délai : " + step.name());
         }
         if (current >= steps.size()) {
             end(mc, "OK");
@@ -265,6 +265,8 @@ public final class DemoClient {
         switch (SCENARIO) {
             case "computer" -> computer(mc, list);
             case "dj" -> dj(mc, list);
+            case "autodj" -> autoDj(mc,list);
+            case "autodjfull" -> autoDjFull(mc,list);
             case "preview" -> preview(mc, list);
             case "turntable" -> turntable(mc, list);
             case "world" -> world(mc, list);
@@ -678,6 +680,19 @@ public final class DemoClient {
         shot(mc, l, "dj_2_charge");
         pause(l, 2000);
 
+        say(l,"Deux DJ collaborent sur la même platine : une commande de Bob arrive en direct");
+        UUID bob=UUID.nameUUIDFromBytes("DJParties-collab-Bob".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        step(l,"Bob modifie le gain de B sur le serveur",()->{
+            var server=mc.getSingleplayerServer();server.execute(()->{
+                if(server.overworld().getBlockEntity(turntablePos) instanceof TurntableBlockEntity t){
+                    t.claim(bob);var base=t.state().copy();var changed=base.copy();changed.b.gain=.63f;
+                    if(!t.applyPatch(bob,1,fr.killian.djparties.dj.MixPatch.between(base,changed)))throw new IllegalStateException("Bob patch rejected");t.broadcast(null);
+                }
+            });
+        },()->mc.screen instanceof fr.killian.djparties.client.ui.TurntableScreen ui&&ui.displayedOperators()==2&&Math.abs(ui.displayState().b.gain-.63f)<.01,1500);
+        check(l,"DJ_COLLAB_REMOTE_VERIFIED",()->mc.screen instanceof fr.killian.djparties.client.ui.TurntableScreen ui&&ui.displayedOperators()==2&&Math.abs(ui.displayState().b.gain-.63f)<.01);
+        shot(mc,l,"dj_collaboratif");
+        step(l,"Bob ferme sa session",()->{var server=mc.getSingleplayerServer();server.execute(()->{if(server.overworld().getBlockEntity(turntablePos) instanceof TurntableBlockEntity t)t.release(bob);});},()->mc.screen instanceof fr.killian.djparties.client.ui.TurntableScreen ui&&ui.displayedOperators()==1,1000);
         say(l, "Lecture de la piste A");
         click(mc, l, 105, 383);
         step(l, "noter la position A", () -> posA = vpos(0), () -> true, 0);
@@ -774,12 +789,93 @@ public final class DemoClient {
         check(l, "le DJ a rendu la platine au serveur", () -> serverTurntable(mc).dj() == null);
     }
 
+    /** Local, owner-authorized recordings only. Optional manifest is kept out of the source tree/public release. */
+    private static Path autoDjManifest(Minecraft mc){return mc.gameDirectory.toPath().resolve("../../build/demo-tracks/autodj-local.tsv").normalize();}
+    private static List<String> autoDjLocal(Minecraft mc){
+        Path manifest=autoDjManifest(mc);
+        if(!("autodj".equals(SCENARIO)||"autodjfull".equals(SCENARIO))||!Files.isRegularFile(manifest))return List.of();
+        try{return Files.readAllLines(manifest).stream().filter(x->!x.isBlank()).limit(6).toList();}catch(java.io.IOException e){throw new IllegalStateException("AutoDJ manifest",e);}
+    }
+    /** Observe the full automatic set without ever changing transport or a fader in the harness. */
+    private static void autoDjFull(Minecraft mc,List<Step> l){
+        int n=autoDjLocal(mc).size();if(n<2)throw new IllegalStateException("Full set requires owner recordings");
+        step(l,"preparer la platine et les fichiers audio autorises",()->{var server=mc.getSingleplayerServer();server.execute(()->prepareDj(mc,server.getPlayerList().getPlayers().get(0)));},()->turntablePos!=null&&mc.level.getBlockState(turntablePos).is(ModBlocks.TURNTABLE.get())&&djReady,1000);
+        step(l,"ouvrir la platine",()->mc.gameMode.useItemOn(mc.player,InteractionHand.MAIN_HAND,new BlockHitResult(Vec3.atCenterOf(turntablePos),Direction.UP,turntablePos,false)),()->mc.screen instanceof fr.killian.djparties.client.ui.TurntableScreen&&tracks().size()==n&&sess()!=null&&sess().isLocal(),1500);
+        step(l,"enregistrement audio direct du mixeur",()->{try{if(film==null)throw new IllegalStateException("Film required");film.attachLiveAudio(sess());}catch(IOException e){throw new IllegalStateException(e);}},()->true,0);
+        say(l,"AutoDJ Pro : set réel et continu, aucun saut ni retouche des transitions");
+        click(mc,l,895,718);click(mc,l,1024,680);
+        waitUntil(l,"AutoDJ Pro prêt",()->mix().autoPro&&mix().autoPlay&&mix().a.playing&&sess().core().voice(0).hasAudio());
+        var heard=new java.util.LinkedHashSet<String>();var pairs=new java.util.HashSet<String>();int[] completed={0},loops={0};boolean[] bothBefore={false},hadFx={false},hadEq={false},inLoop={false};long started=System.nanoTime();String[] lastPhase={""};
+        step(l,"SET INTEGRAL : lecture naturelle jusqu'à la fin",()->{},()->{
+            MixState m=mix();boolean both=m.a.playing&&m.b.playing;
+            for(int i=0;i<2;i++){var d=m.deck(i);if(d.playing&&d.hasTrack()&&heard.add(d.trackId)){String title=tracks().stream().filter(t->t.id().equals(d.trackId)).map(TrackInfo::title).findFirst().orElse(d.trackId);LOGGER.info("[demo] FULLSET_TRACK {} elapsed={}s",title,String.format(java.util.Locale.ROOT,"%.1f",seconds(started)));}}
+            if(both){String pair=m.a.trackId+"/"+m.b.trackId;if(pairs.add(pair)){hadFx[0]=false;hadEq[0]=false;LOGGER.info("[demo] FULLSET_TRANSITION_START {} elapsed={}s",pairs.size(),String.format(java.util.Locale.ROOT,"%.1f",seconds(started)));}hadFx[0]|=m.a.echo>.02||m.b.echo>.02||m.a.fxAmount>.02||m.b.fxAmount>.02||m.a.reverb>.02||m.b.reverb>.02;hadEq[0]|=m.a.low<-.05&&m.b.low<-.05;}
+            if(bothBefore[0]&&!both){if(!hadFx[0]||!hadEq[0])throw new IllegalStateException("Full set transition lost FX or EQ");completed[0]++;LOGGER.info("[demo] FULLSET_TRANSITION_COMPLETE {}",completed[0]);}
+            bothBefore[0]=both;
+            boolean loop=m.a.loop||m.b.loop;if(loop&&!inLoop[0]){loops[0]++;LOGGER.info("[demo] FULLSET_LOOP {}",loops[0]);}if(!loop&&inLoop[0])LOGGER.info("[demo] FULLSET_LOOP_RELEASE {}",loops[0]);inLoop[0]=loop;
+            String phase=m.autoPlay?m.autoStatus:"FIN DU SET";
+            if(!phase.equals(lastPhase[0])){lastPhase[0]=phase;caption="AutoDJ Pro | "+phase;}
+            if(!m.autoPlay){if(m.anyPlaying()||heard.size()!=n||completed[0]!=n-1||loops[0]<1||inLoop[0])throw new IllegalStateException("Incomplete continuous set: tracks="+heard.size()+" transitions="+completed[0]+" loops="+loops[0]);LOGGER.info("[demo] FULLSET_COMPLETE tracks={} transitions={} loops={} elapsed={}s",heard.size(),completed[0],loops[0],String.format(java.util.Locale.ROOT,"%.1f",seconds(started)));return true;}
+            return false;
+        },0);
+        check(l,"FULLSET_AUDIO_ACTIVE",()->sess()!=null&&sess().audible()&&sess().framesRendered()>20_000);
+        say(l,"Set intégral terminé automatiquement, tous les morceaux joués");pause(l,3000);
+    }
+
+    /** Real AutoDJ UI, transport and music. The harness explicitly jumps to the planned musical boundary. */
+    private static void autoDj(Minecraft mc,List<Step> l){
+        int n=autoDjLocal(mc).isEmpty()?2:autoDjLocal(mc).size();int transitions=Math.min(5,n-1);
+        step(l,"preparer la platine et les fichiers audio autorises",()->{var server=mc.getSingleplayerServer();server.execute(()->prepareDj(mc,server.getPlayerList().getPlayers().get(0)));},()->turntablePos!=null&&mc.level.getBlockState(turntablePos).is(ModBlocks.TURNTABLE.get())&&djReady,1000);
+        step(l,"ouvrir la platine",()->mc.gameMode.useItemOn(mc.player,InteractionHand.MAIN_HAND,new BlockHitResult(Vec3.atCenterOf(turntablePos),Direction.UP,turntablePos,false)),()->mc.screen instanceof fr.killian.djparties.client.ui.TurntableScreen&&tracks().size()==n&&sess()!=null&&sess().isLocal(),1500);
+        say(l,"AutoDJ Pro : analyse du tempo, de la tonalité et de l’énergie des morceaux existants");
+        click(mc,l,895,718); // MODE AUTO -> MODE PRO
+        click(mc,l,1024,680); // AUTO DJ PRO
+        waitUntil(l,"AutoDJ Pro actif, première piste et suivante chargées",()->mix().autoPro&&mix().autoPlay&&mix().a.playing&&mix().b.hasTrack()&&sess().core().voice(0).hasAudio()&&sess().core().voice(1).hasAudio());
+        check(l,"AUTODJ_PRO_READY",()->mix().autoPro&&mix().queuedTracks==n-1&&!mix().nextTitle.isBlank());
+        shot(mc,l,"autodj_1_prepare");realWait(l,5000);
+        for(int i=0;i<transitions;i++){
+            int out=i%2,in=1-out,num=i+1;
+            var loopExpected=new java.util.concurrent.atomic.AtomicBoolean(false);
+            waitUntil(l,"suivant préchargé "+num,()->mix().autoPro&&mix().deck(out).playing&&mix().deck(in).hasTrack()&&!mix().deck(in).playing&&sess()!=null&&sess().core().voice(in).hasAudio());
+            step(l,"avance QA vers la transition retenue "+num,()->{var server=mc.getSingleplayerServer();server.execute(()->{if(server.overworld().getBlockEntity(turntablePos) instanceof TurntableBlockEntity t){var plan=t.autoDjPlan();if(plan==null)throw new IllegalStateException("missing plan");loopExpected.set(plan.useLoop());LOGGER.info("[demo] AutoDJ style={} start={} cue={} tempo={} fade={}",plan.style(),plan.startMs(),plan.cueMs(),plan.incomingTempo(),plan.fadeMs());var d=t.state().deck(out);d.positionMs=Math.max(d.positionMs,Math.max(0,plan.startMs()-2500));d.seekSerial++;t.broadcast(null);}});},()->true,500);
+            say(l,"Avance de démonstration "+num+" : EQ, filtres et faders automatiques au passage choisi");
+            waitUntil(l,"la transition fait jouer deux pistes "+num,()->mix().deck(out).playing&&mix().deck(in).playing&&Math.abs(mix().crossfader)<.92&&mix().deck(out).low<-.05f&&mix().deck(in).low<-.05f);
+            check(l,"AUTODJ_PRO_EQ_TRANSITION "+num,()->mix().autoPro&&mix().deck(out).playing&&mix().deck(in).playing&&mix().deck(out).low<0&&mix().deck(in).low<0);
+            shot(mc,l,"autodj_2_transition_"+num);
+            waitUntil(l,"boucle de transition si prévue "+num,()->!loopExpected.get()||mix().deck(in).loop);
+            step(l,"preuve de boucle automatique "+num,()->{if(loopExpected.get()){if(!mix().deck(in).loop)throw new IllegalStateException("planned loop missing");LOGGER.info("[demo] OK : AUTODJ_PRO_LOOP_VERIFIED {}",num);}},()->true,0);
+            shot(mc,l,"autodj_loop_"+num);
+            waitUntil(l,"effets automatiques reels "+num,()->mix().deck(out).echo>.03f||mix().deck(out).fxAmount>.03f||mix().deck(in).fxAmount>.03f||mix().deck(out).reverb>.03f);
+            check(l,"AUTODJ_PRO_EFFECT_VERIFIED "+num,()->mix().deck(out).echo>.02f||mix().deck(out).fxAmount>.02f||mix().deck(in).fxAmount>.02f||mix().deck(out).reverb>.02f);
+            shot(mc,l,"autodj_3_effects_"+num);
+            waitUntil(l,"piste suivante seule "+num,()->mix().autoPro&&!mix().deck(out).playing&&mix().deck(in).playing&&(in==0?mix().crossfader<-.98:mix().crossfader>.98));
+            check(l,"AUTODJ_PRO_TRANSITION_COMPLETE "+num,()->!mix().deck(out).playing&&mix().deck(in).playing&&!mix().deck(in).loop&&Math.abs(mix().deck(in).low)<.01f);
+            say(l,"Passage terminé : piste entrante seule, effets temporaires relâchés, prochaine piste préparée");
+            shot(mc,l,"autodj_4_complete_"+num);realWait(l,4000);
+        }
+        check(l,"AUTODJ_PRO_AUDIO_ACTIVE",()->sess()!=null&&sess().audible()&&sess().framesRendered()>20000);
+        click(mc,l,1024,680);waitUntil(l,"arret AutoDJ, reprise manuelle",()->!mix().autoPlay&&!mix().autoPro);
+        check(l,"AUTODJ_PRO_MANUAL_RESTORED",()->!mix().autoPlay&&!mix().a.loop&&!mix().b.loop);
+        say(l,"SET STOP : les humains reprennent la main immédiatement");pause(l,2000);
+        step(l,"fermer l'écran",()->mc.player.closeContainer(),()->mc.screen==null,500);
+    }
+
     /** Deux vrais sons (build/demo-tracks) sur la cle, avec tempo detecte et forme d'onde reels ; des reperes pour ce joueur. */
     private static void commitRealTracks(Minecraft mc, UsbLibrary lib, ServerPlayer player) throws Exception {
         Path tracksDir = mc.gameDirectory.toPath().resolve("../../build/demo-tracks").normalize();
         boolean club=Boolean.getBoolean("djparties.club");
         String[] files=club?new String[]{"club_a","club_colors"}:new String[]{"neon_pulse","midnight_groove"};
         String[] titles=club?new String[]{"kontraamusic - Sweet On Me","kontraamusic - Colors"}:new String[]{"Neon Pulse","Midnight Groove"};
+        var ownerFiles=autoDjLocal(mc);
+        if(!ownerFiles.isEmpty()){
+            if(ownerFiles.size()<2)throw new IllegalStateException("AutoDJ needs two recordings");
+            files=new String[ownerFiles.size()];titles=new String[ownerFiles.size()];
+            for(int j=0;j<ownerFiles.size();j++){
+                String[] row=ownerFiles.get(j).split("\\t",2);
+                if(row.length!=2||!row[0].matches("user_[0-9]{2}"))throw new IllegalStateException("Invalid local recording manifest");
+                files[j]=row[0];titles[j]=row[1];
+            }
+        }
         for (int i = 0; i < files.length; i++) {
             Path ogg = tracksDir.resolve(files[i] + ".ogg");
             PcmTrack pcm = OggDecoder.decode(ogg);

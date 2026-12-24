@@ -52,7 +52,7 @@
   "djparties.error.timeout": "The download took too long.",
   "djparties.error.busy": "A download is already running.",
   "djparties.turntable.no_usb": "Insert a USB stick into the turntable (right-click with the stick).",
-  "djparties.turntable.busy": "Another DJ is already using this turntable.",
+  "djparties.turntable.busy": "All 8 DJ slots on this turntable are occupied.",
   "djparties.dj.subtitle": "Turntable",
   "djparties.dj.range": "SOUND RANGE",
   "djparties.dj.range_value": "%s blocks",
@@ -304,5 +304,7 @@
   "djparties.ui.performance": "LIVE MIX",
   "djparties.ui.playing": "PLAY",
   "djparties.ui.ready": "READY",
-  "djparties.ui.empty": "EMPTY"
+  "djparties.ui.empty": "EMPTY",
+  "djparties.dj.operators": "DJs",
+  "djparties.turntable.no_access": "You cannot control this turntable."
 }

@@ -13,6 +13,8 @@ public final class MixState {
     /** Cle USB d'ou viennent les pistes. */
     public UUID usbId;
     public boolean autoPlay;
+    public boolean autoPro;
+    public String autoStatus="";
     public int queuedTracks;
     public String nextTitle="";
     public java.util.List<SpeakerSpec> speakers = java.util.List.of();
@@ -37,6 +39,7 @@ public final class MixState {
         b.copyFrom(o.b);
         usbId = o.usbId;
         autoPlay = o.autoPlay;
+        autoPro=o.autoPro;autoStatus=o.autoStatus;
         queuedTracks=o.queuedTracks;nextTitle=o.nextTitle;
         speakers = java.util.List.copyOf(o.speakers);
         crossfader = o.crossfader;

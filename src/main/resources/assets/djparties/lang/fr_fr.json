@@ -52,7 +52,7 @@
   "djparties.error.timeout": "Le téléchargement a pris trop de temps.",
   "djparties.error.busy": "Un téléchargement est déjà en cours.",
   "djparties.turntable.no_usb": "Insère une clé USB dans la platine (clic droit avec la clé).",
-  "djparties.turntable.busy": "Un autre DJ tient déjà cette platine.",
+  "djparties.turntable.busy": "Les 8 postes DJ de cette platine sont occupés.",
   "djparties.dj.subtitle": "Platine",
   "djparties.dj.range": "PORTÉE DU SON",
   "djparties.dj.range_value": "%s blocs",
@@ -180,5 +180,7 @@
   "djparties.ui.performance": "MIXAGE LIVE",
   "djparties.ui.playing": "LECTURE",
   "djparties.ui.ready": "PRÊT",
-  "djparties.ui.empty": "VIDE"
+  "djparties.ui.empty": "VIDE",
+  "djparties.dj.operators": "DJ",
+  "djparties.turntable.no_access": "Vous ne pouvez pas contrôler cette platine."
 }

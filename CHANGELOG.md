@@ -1,5 +1,21 @@
 # Changelog DJParties
 
+## 0.2.3 — 2026-12-24
+
+- AutoDJ Pro : sélection de piste par tempo, tonalité et énergie analysée ; préchargement et planification sur les temps.
+- Fondu EQ, filtre, boucles bornées, echo out et effets selon la compatibilité des morceaux ; retour au contrôle manuel via SET STOP.
+- Mode classique toujours disponible ; phase et prochaine piste affichées ; contrôle partagé et régie conservés.
+- Protocole réseau 5 : installer le même JAR serveur et clients.
+- Validation 0.2.3 : 85 JUnit réussis, 4 ignorés, zéro échec ; 24/24 GameTests ; set intégral de 12 min 24 s dans Minecraft, cinq morceaux, quatre transitions, deux boucles relâchées. Le MIDI matériel et deux vrais clients simultanés restent non vérifiés.
+
+## 0.2.2 — 2026-12-24
+
+- Platine collaborative : huit DJ autorisés, commandes synchronisées en direct, fusion par champ, acquittement des gestes et compteur de DJ.
+- Fermeture du menu, accès via la régie et limitation de débit par opérateur ; casque individuel.
+- Correction du double drop lors de la casse de la platine à deux blocs, y compris avec USB insérée.
+- Protocole réseau 4 : même JAR 0.2.2 côté serveur et clients.
+- Validation du 24 décembre : 77 JUnit réussis, 4 ignorés, zéro échec ; 23/23 GameTests Forge, dont les quatre cas de casse et la fusion de commandes. Démo client 0.2.2 réussie : réception d’une commande d’un second DJ simulé ; deux vrais clients simultanés restent à vérifier.
+
 ## 0.2.1 — 2026-12-23
 
 - Nouvelle présentation de la platine : grands jogs, pads 4 × 2, contrôles et flux audio inchangés, deux voies mieux séparées.

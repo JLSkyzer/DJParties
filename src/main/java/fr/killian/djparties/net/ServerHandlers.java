@@ -27,6 +27,7 @@ public final class ServerHandlers {
     private static Optional<UUID> session(NetworkEvent.Context ctx) {
         ServerPlayer player = ctx.getSender();
         if (player != null && player.containerMenu instanceof UsbSession s) {
+            if(player.containerMenu instanceof TurntableMenu menu&&!menu.stillValid(player))return Optional.empty();
             return s.usbId();
         }
         return Optional.empty();
@@ -39,6 +40,9 @@ public final class ServerHandlers {
     static void onRequestLibrary(RequestLibrary msg, Supplier<NetworkEvent.Context> ctx) {
         ServerPlayer player = ctx.get().getSender();
         session(ctx.get()).ifPresent(usb -> LibraryService.sendLibrary(player, usb));
+        // Explicit initial snapshot request from the opening menu prevents a packet arriving before its screen exists.
+        if(player!=null&&player.containerMenu instanceof TurntableMenu menu&&menu.stillValid(player)
+                &&player.level().getBlockEntity(menu.pos()) instanceof TurntableBlockEntity t)t.sendStateTo(player);
     }
 
     static void onEditTrack(EditTrack msg, Supplier<NetworkEvent.Context> ctx) {
@@ -97,7 +101,7 @@ public final class ServerHandlers {
         ServerPlayer player = ctx.get().getSender();
         if (player != null && player.containerMenu instanceof ComputerMenu menu) {
             ComputerBlock.ejectTo(player.level(), menu.pos(), player);
-        } else if (player != null && player.containerMenu instanceof TurntableMenu menu) {
+        } else if (player != null && player.containerMenu instanceof TurntableMenu menu && menu.stillValid(player)) {
             TurntableBlock.ejectTo(player.level(), menu.pos(), player);
         }
     }
@@ -131,14 +135,14 @@ public final class ServerHandlers {
         ServerPlayer player = ctx.get().getSender();
         if (player != null && player.containerMenu instanceof TurntableMenu menu && menu.stillValid(player)
                 && player.level().getBlockEntity(menu.pos()) instanceof TurntableBlockEntity t
-                && player.getUUID().equals(t.dj())) t.setAutoPlay(msg.enabled(), msg.fadeSeconds(), msg.playlist(), player.getUUID());
+                && t.isOperator(player.getUUID())) t.setAutoPlay(msg.enabled(), msg.fadeSeconds(), msg.playlist(), player.getUUID(),msg.pro());
     }
 
     static void onMixUpdate(MixUpdate msg, Supplier<NetworkEvent.Context> ctx) {
         ServerPlayer player = ctx.get().getSender();
-        if (player != null && player.containerMenu instanceof TurntableMenu menu
+        if (player != null && player.containerMenu instanceof TurntableMenu menu && menu.containerId==msg.menuId() && menu.stillValid(player)
                 && player.level().getBlockEntity(menu.pos()) instanceof TurntableBlockEntity t) {
-            t.applyFromDj(player, msg.state());
+            t.applyFromDj(player, msg.sequence(),msg.patch());
         }
     }
 

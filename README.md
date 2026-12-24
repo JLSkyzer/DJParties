@@ -50,10 +50,10 @@ les auditeurs n'entendent rien de différent. Il se relâche à la fermeture de 
 
 Le réseau n'envoie que des **réglages** (≈ 25 messages/s au plus) et, une fois, le fichier de chaque piste (morceaux de 30 Ko).
 Chaque client **mixe lui-même** (décodage Ogg, tempo, EQ, filtre, effets, crossfader) dans un fil dédié et l'envoie à OpenAL.
-Le volume dépend de la distance du joueur aux enceintes liées (ou de la platine à défaut) et de la portée configurée. Un seul DJ à la fois par platine.
+Le volume dépend de la distance du joueur aux enceintes liées (ou de la platine à défaut) et de la portée configurée. Jusqu’à huit DJ autorisés peuvent contrôler simultanément la même platine. Le casque reste propre à chaque DJ.
 
 ```
-DJ ──MixUpdate──► serveur (valide : pistes de la clé, bornes, cadence) ──MixSync──► joueurs à portée
+DJ ──MixUpdate──► serveur (valide : droits, delta par champ, pistes, bornes, cadence) ──MixSync──► DJ et auditeurs à portée
                        │                                                  (1/s + à chaque changement)
                        └── AudioChunk (30 Ko) ──► cache du client ──► MixerCore ──► OpenAL
 ```
@@ -102,7 +102,22 @@ Modèles et textures : `tools/gen_turntable.py`, `tools/gen_computer.py` (Python
 
 ## Wiki
 
-[Consulter le wiki DJParties Pro](https://jlskyzer.github.io/DJParties/wiki/), ou ouvrir `wiki/index.html` hors ligne. Les onze pages comprennent un guide d'installation Forge/JAR, la recherche locale, les sommaires, le zoom des captures, et trois parcours débutants : premier mix, sonorisation et show. Les interfaces de platine et de régie sont documentées pour 0.2.1 ; les captures d'éléments inchangés provenant de versions précédentes sont datées. Régénérer avec `python -B tools/gen_wiki.py` ; les images versionnées restent disponibles sans captures temporaires.
+[Consulter le wiki DJParties Pro](https://jlskyzer.github.io/DJParties/wiki/), ou ouvrir `wiki/index.html` hors ligne. Les onze pages comprennent un guide d'installation Forge/JAR, la recherche locale, les sommaires, le zoom des captures, et trois parcours débutants : premier mix, sonorisation et show. Les commandes et la compatibilité sont documentées pour 0.2.3 ; les captures antérieures de la platine, régie et ordinateur restent datées. Régénérer avec `python -B tools/gen_wiki.py` ; les images versionnées restent disponibles sans captures temporaires.
+
+## DJParties Pro 0.2.3 - AutoDJ Pro
+
+- Choisir une playlist ou ALL TRACKS, cliquer MODE AUTO pour basculer en MODE PRO, puis AUTO DJ PRO. Le mode classique et MIX restent disponibles.
+- Le serveur sélectionne une piste suivante compatible, analyse l’énergie et les repères rythmiques enregistrés, prépare le tempo et la phase, utilise EQ, trim, filtres, boucles et effets adaptés au passage. La régie reste sous le contrôle des opérateurs.
+- SET STOP rend la main. Le choix reste heuristique : les grilles, BPM et tonalités estimés ne sont pas infaillibles. Les morceaux incompatibles privilégient une transition courte à l’écho plutôt qu’un SYNC forcé.
+- **Protocole 5 :** même JAR 0.2.3 client/serveur.
+- Validation 0.2.3 : 85 JUnit réussis, 4 ignorés, zéro échec ; 24/24 GameTests ; set intégral de 12 min 24 s dans Minecraft, cinq morceaux, quatre transitions, deux boucles relâchées. Le MIDI matériel et deux vrais clients simultanés restent non vérifiés.
+
+## DJParties Pro 0.2.2 - platine collaborative
+
+- Jusqu’à huit DJ autorisés sur la même platine, nombre de DJ affiché, commandes et lecture synchronisées par le serveur ; pré-écoute personnelle. Les gestes sur les réglages indépendants se combinent ; sur un même réglage, la dernière modification acceptée prévaut.
+- Casser une des deux moitiés de la platine ne duplique plus l’objet ; la clé USB insérée est éjectée une seule fois. La casse créative et les outils inadaptés ne donnent pas de platine.
+- **Protocole 4 :** installer le même JAR 0.2.2 sur le serveur et tous les clients.
+- Validation du 24 décembre : 77 JUnit réussis, 4 ignorés, zéro échec ; 23/23 GameTests Forge, dont les quatre cas de casse et la fusion de commandes. Démo client 0.2.2 réussie : réception d’une commande d’un second DJ simulé ; deux vrais clients simultanés restent à vérifier.
 
 ## DJParties Pro 0.2.1 - consoles repensées
 

@@ -6,6 +6,7 @@ import fr.killian.djparties.client.audio.ClientTurntables;
 import fr.killian.djparties.client.audio.MixSession;
 import fr.killian.djparties.dj.DeckState;
 import fr.killian.djparties.dj.MixState;
+import fr.killian.djparties.dj.MixPatch;
 import fr.killian.djparties.dsp.DeckVoice;
 import fr.killian.djparties.menu.TurntableMenu;
 import fr.killian.djparties.net.ModNetwork;
@@ -53,7 +54,13 @@ public class TurntableScreen extends AbstractContainerScreen<TurntableMenu> {
 
     private final VirtualLayout layout = new VirtualLayout();
     private final List<Hit> hits = new ArrayList<>();
-    private MixState ui = new MixState();
+    private final MixState ui = new MixState();
+    private MixState baseline=new MixState();
+    private record Pending(long sequence,MixPatch patch){}
+    private final java.util.ArrayDeque<Pending> pending=new java.util.ArrayDeque<>();
+    private long sequence;
+    private int operators;
+    private boolean authoritative;
     private MixSession session;
     private final boolean[] cue = new boolean[2];
     private boolean adopted;
@@ -86,6 +93,7 @@ public class TurntableScreen extends AbstractContainerScreen<TurntableMenu> {
 
     private boolean autoMix;
     private int autoFadeSeconds = 8;
+    private boolean autoProMode;
     private boolean dualWave;
     private final fr.killian.djparties.client.audio.DjKeys keys=new fr.killian.djparties.client.audio.DjKeys();
     private final int[] padMode = new int[2];
@@ -127,12 +135,20 @@ public class TurntableScreen extends AbstractContainerScreen<TurntableMenu> {
     protected void renderLabels(GuiGraphics g, int mx, int my) {}
 
     @Override
+    public void onClose(){
+        if(roll[0])endRoll(0);if(roll[1])endRoll(1);
+        if(jogging[0]){ui.a.scratch=false;jogging[0]=false;}
+        if(jogging[1]){ui.b.scratch=false;jogging[1]=false;}
+        pushNow();super.onClose();
+    }
+
+    @Override
     public void removed() {
         super.removed();
         midi.close();
         if(roll[0]||roll[1]){endRoll(0);endRoll(1);pushNow();}
         if (jogging[0] || jogging[1]) {
-            ui.a.scratch = ui.b.scratch = false;
+            if(jogging[0])ui.a.scratch=false;if(jogging[1])ui.b.scratch=false;
             pushNow();
         }
         if (session != null) {
@@ -150,7 +166,7 @@ public class TurntableScreen extends AbstractContainerScreen<TurntableMenu> {
         frames++;
         MixSession existing = ClientTurntables.get(menu.pos());
         if (existing != null && !existing.isLocal()) {
-            ui = existing.core().state().copy();
+            ui.copyFrom(existing.core().state());
             for (int i = 0; i < 2; i++) {
                 ui.deck(i).seekSerial /= 64;
             }
@@ -163,13 +179,42 @@ public class TurntableScreen extends AbstractContainerScreen<TurntableMenu> {
     private void startLocal() {
         session = ClientTurntables.local(menu.pos());
         adopted = true;
-        dirty = true;
+        baseline=ui.copy();
+        dirty = false;
         for (int i = 0; i < 2; i++) {
             if (ui.deck(i).hasTrack()) {
                 ModNetwork.CHANNEL.sendToServer(new Packets.RequestWave(ui.deck(i).trackId));
             }
         }
     }
+
+    /** Reconcile an authoritative snapshot with unacknowledged and not-yet-sent local gestures. */
+    public boolean receiveSync(Packets.MixSync message){
+        if(!menu.pos().equals(message.pos()))return false;
+        MixState incoming=message.state();
+        if(!adopted){ui.copyFrom(incoming);startLocal();}
+        MixPatch unsent=MixPatch.between(baseline,ui);
+        if(!authoritative||!java.util.Objects.equals(ui.usbId,incoming.usbId)||incoming.autoPlay){
+            pending.clear();unsent=MixPatch.between(incoming,incoming);autoMix=false;
+        }
+        authoritative=true;operators=message.operators();sequence=Math.max(sequence,message.acknowledged());
+        while(!pending.isEmpty()&&pending.peekFirst().sequence()<=message.acknowledged())pending.removeFirst();
+        MixState merged=incoming.copy();
+        for(Pending p:pending)p.patch().applyTo(merged);
+        baseline=merged.copy();unsent.applyTo(merged);
+        for(int i=0;i<2;i++)if(!ui.deck(i).trackId.equals(merged.deck(i).trackId)){
+            jogging[i]=false;roll[i]=false;slipStart[i]=0;loopIn[i]=-1;shownPos[i]=merged.deck(i).positionMs;
+            if(merged.deck(i).hasTrack())ModNetwork.CHANNEL.sendToServer(new Packets.RequestWave(merged.deck(i).trackId));
+        }
+        // Do not replace the deck objects: active mouse handlers capture their identity.
+        ui.copyFrom(merged);dirty=!unsent.empty();
+        session.update(ui,pending.isEmpty()&&unsent.empty());
+        return true;
+    }
+
+    /** Read-only snapshot for UI/debug integrations. */
+    public MixState displayState(){return ui.copy();}
+    public int displayedOperators(){return operators;}
 
     private void step() {
         long nowN = System.nanoTime();
@@ -181,10 +226,7 @@ public class TurntableScreen extends AbstractContainerScreen<TurntableMenu> {
             return;
         }
         processMidi();
-        MixState incoming = session.core().state();
-        if (incoming.autoPlay || ui.autoPlay) {
-            ui = incoming.copy();
-            ui.a.seekSerial /= 64; ui.b.seekSerial /= 64;
+        if (ui.autoPlay) {
             for (int i = 0; i < 2; i++) {
                 var voice = session.core().voice(i);
                 shownPos[i] = voice.hasAudio() ? voice.positionMs() : ui.deck(i).positionMs;
@@ -194,10 +236,7 @@ public class TurntableScreen extends AbstractContainerScreen<TurntableMenu> {
             session.tick();
             return;
         }
-        ClientState.Library lib = ClientState.library;
-        if (lib != null && ui.usbId == null) {
-            ui.usbId = lib.usbId();
-        }
+        if(!authoritative)return;
         for (int i = 0; i < 2; i++) {
             DeckState d = ui.deck(i);
             DeckVoice voice = session.core().voice(i);
@@ -243,7 +282,7 @@ public class TurntableScreen extends AbstractContainerScreen<TurntableMenu> {
             session.update(ui, false);
         }
         session.tick();
-        if ((dirty && now - lastSent > 90) || now - lastSent > 1000) {
+        if (dirty && now - lastSent > 90) {
             pushNow();
         }
     }
@@ -277,10 +316,13 @@ public class TurntableScreen extends AbstractContainerScreen<TurntableMenu> {
     }
 
     private void pushNow() {
-        dirty = false;
-        lastSent = System.currentTimeMillis();
-        MixState out = ui.copy();
-        ModNetwork.CHANNEL.sendToServer(new Packets.MixUpdate(out));
+        if(!authoritative||ui.usbId==null||ui.autoPlay)return;
+        MixPatch patch=MixPatch.between(baseline,ui);
+        if(patch.empty()){dirty=false;return;}
+        if(pending.size()>=64)return; // backpressure while a server is lagging
+        dirty=false;lastSent=System.currentTimeMillis();
+        long next=++sequence;pending.addLast(new Pending(next,patch));baseline=ui.copy();
+        ModNetwork.CHANNEL.sendToServer(new Packets.MixUpdate(menu.containerId,next,patch));
     }
 
     private void touch() {
@@ -339,6 +381,7 @@ public class TurntableScreen extends AbstractContainerScreen<TurntableMenu> {
         Ui.rect(g, 0, 80, Ui.W, 2, Ui.LINE);
         Ui.rect(g, 40, 22, 12, 36, Ui.ACCENT);
         Ui.text(g, "DJParties", 68, 9, 40, ConsoleSkin.INK);
+        Ui.text(g,t("djparties.dj.operators")+": "+operators,335,25,26,ConsoleSkin.MUTED);
         Ui.text(g, t("djparties.ui.performance") + " / " + t("djparties.dj.subtitle"), 68, 49, 18, ConsoleSkin.MUTED);
         // Portee du son
         Ui.text(g, t("djparties.dj.range"), 640, 12, 22, Ui.MUTED);
@@ -684,9 +727,11 @@ public class TurntableScreen extends AbstractContainerScreen<TurntableMenu> {
         boolean canAuto = ui.a.hasTrack() && ui.b.hasTrack() && !ui.autoPlay;
         button(g, MIX_X + 130, DECK_Y + 558, 124, 44, "MIX", 0xFF0E7490,
                 canAuto && !autoMix, autoMix, this::startAutoMix);
-        button(g, MIX_X + 258, DECK_Y + 558, 132, 44, ui.autoPlay ? "SET STOP" : "SET AUTO", 0xFF0E7490,
+        button(g, MIX_X + 258, DECK_Y + 558, 132, 44, ui.autoPlay ? "SET STOP" : autoProMode ? "AUTO DJ PRO" : "SET AUTO", 0xFF0E7490,
                 lib() != null && !lib().tracks().isEmpty(), ui.autoPlay, () ->
-                        ModNetwork.CHANNEL.sendToServer(new Packets.AutoPlay(!ui.autoPlay, autoFadeSeconds, selectedPlaylist)));
+                        ModNetwork.CHANNEL.sendToServer(new Packets.AutoPlay(!ui.autoPlay, autoFadeSeconds, selectedPlaylist,autoProMode)));
+        button(g,MIX_X+135,DECK_Y+606,120,24,ui.autoPlay?(ui.autoPro?"MODE PRO":"MODE AUTO"):(autoProMode?"MODE PRO":"MODE AUTO"),
+                0xFF222836,!ui.autoPlay,ui.autoPlay?ui.autoPro:autoProMode,()->autoProMode=!autoProMode);
         button(g, MIX_X + 265, DECK_Y + 606, 108, 24, "FADE " + autoFadeSeconds + "s", 0xFF222836,
                 !ui.autoPlay, false, () -> autoFadeSeconds = autoFadeSeconds == 4 ? 8 : autoFadeSeconds == 8 ? 16 : 4);
     }
@@ -713,7 +758,7 @@ public class TurntableScreen extends AbstractContainerScreen<TurntableMenu> {
         button(g, 1000, LIB_Y + 5, 420, 42, selectedPlaylist.isBlank() ? "ALL TRACKS" : Ui.fit(selectedPlaylist, 26, 390),
                 0xFF0E7490, lib() != null, false, () -> { selectedPlaylist = LibraryFilter.next(selectedPlaylist, lib().playlists()); libScroll = 0; });
         button(g,1440,LIB_Y+5,400,42,Ui.fit(midi.label(),26,370),0xFF2B3345,true,midi.active(),midi::next);
-        if(ui.autoPlay)Ui.text(g,Ui.fit("NEXT: "+ui.nextTitle+" ("+ui.queuedTracks+")",18,350),60,LIB_Y+32,18,Ui.ACCENT);
+        if(ui.autoPlay)Ui.text(g,Ui.fit((ui.autoPro?"PRO "+ui.autoStatus+" / ":"")+"NEXT: "+ui.nextTitle+" ("+ui.queuedTracks+")",18,350),60,LIB_Y+32,18,Ui.ACCENT);
         List<TrackInfo> list = LibraryFilter.filter(tracks(), lib() == null || selectedPlaylist.isBlank() ? null :
                 lib().playlists().getOrDefault(selectedPlaylist, List.of()), librarySearch.value(), librarySort);
         if (list.isEmpty()) {
